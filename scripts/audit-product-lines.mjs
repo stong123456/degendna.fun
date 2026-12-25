@@ -20,11 +20,11 @@ const check = (name, fn) => {
   }
 };
 const live = assessments.filter((a) => !a.safetyOnly);
-check("18 original self-checks and 353 observation items", () => {
-  assert.equal(live.length, 18);
+check("22 original self-checks and 401 observation items", () => {
+  assert.equal(live.length, 22);
   assert.equal(
     live.reduce((n, a) => n + a.items.length, 0),
-    353,
+    401,
   );
 });
 check("every module has recall guidance and every item has a distinct explanation", () => {
@@ -67,6 +67,7 @@ for (const name of [
   "scoring.js",
   "assessments.js",
   "trading-topics.js",
+  "trading-practice.js",
   "scene-assessments.js",
   "report-copy.js",
   "recent-type.js",

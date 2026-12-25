@@ -3663,6 +3663,7 @@ async function handleApi(req, res, pathname, searchParams) {
     return json(res, 200, {
       ok: true,
       service: "onchain-mirror",
+      productVersion: webRelease.productVersion,
       frontend: webRelease.releaseId,
       interpretationVersion: webRelease.interpretationVersion,
       reportVersion: REPORT_VERSION,

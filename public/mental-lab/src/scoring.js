@@ -118,6 +118,9 @@ const patternPairs = {
 };
 
 const financialSteps = {
+  cp7: '先核对近期吃饭和居住费用是否有着落，暂停用预留的食宿费用补充保证金。',
+  cp8: '先确认逾期还款的期限和可用支持，尽早联系正规债务咨询服务，优先保障必要生活。',
+  cp9: '先暂停未经同意的共同资金使用。在自身安全的前提下，与共同承担责任的人核对约定和实际支出。',
   tr41: '先核对近期吃饭、居住和医疗等必要支出是否有着落，暂停动用生活资金追加交易。',
   ls3: '先核对近期吃饭、居住和医疗等必要支出是否有着落，暂停动用生活资金追加交易。',
   tr43: '先暂停下一次增加风险的决定，把亏损前的安排和亏损后的变化写在两栏里。',
@@ -138,7 +141,7 @@ function noticesFor(assessment, answers) {
     if (!evidence.length) return [];
     if (type !== 'financial') return [{ type, title, text, evidence }];
     // Prefer the most immediate practical need, without inferring debt or losses.
-    const first = ['tr41','ls3','tr49','tr47','tr50','tr51','tr43'].find(id => evidence.some(e => e.id === id));
+    const first = ['tr41','ls3','cp7','cp8','cp9','tr49','tr47','tr50','tr51','tr43'].find(id => evidence.some(e => e.id === id));
     return [{ type, title, text: (financialSteps[first] || text) + ' 即使只发生过一次也值得关注。必要时请可信任的人或正规财务支持服务协助。这不是投资建议。', evidence }];
   });
 }

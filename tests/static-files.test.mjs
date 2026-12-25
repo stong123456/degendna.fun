@@ -22,6 +22,7 @@ test('the checked-in web manifest matches the served bytes, including compressed
   const hash = b => createHash('sha256').update(b).digest('hex');
   assert.equal(hash(JSON.stringify({...metadata,files})),releaseId);
   assert.equal(metadata.mode,'web');
+  assert.equal(metadata.productVersion,JSON.parse(await readFile('package.json','utf8')).version);
   for (const file of files) {
     const result = await fetch(base + file.path, {headers:{'accept-encoding':'gzip'}});
     assert.equal(result.status,200,file.path);

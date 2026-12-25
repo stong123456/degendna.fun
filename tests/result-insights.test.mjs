@@ -34,9 +34,9 @@ for (const a of modules) test(`${a.id}: every result branch has bounded evidence
   }
 });
 
-test('guides cover all 18 distinct modules and retain every domain action and boundary',()=>{
-  assert.equal(Object.keys(moduleGuides).length,18);
-  for(const field of ['lens','exercise','example','trap','checkpoint','question']) assert.equal(new Set(Object.values(moduleGuides).map(g=>g[field])).size,18,field);
+test('guides cover all 22 distinct modules and retain every domain action and boundary',()=>{
+  assert.equal(Object.keys(moduleGuides).length,22);
+  for(const field of ['lens','exercise','example','trap','checkpoint','question']) assert.equal(new Set(Object.values(moduleGuides).map(g=>g[field])).size,22,field);
   for(const a of modules){
     const p=resultInsights(scoreAssessment(a,fill(a,3)));
     for(const d of a.domains){const f=p.facets.find(x=>x.key===d.key);assert.equal(f.action,d.action);assert.equal(f.limit,d.limit);assert.equal(f.meaning,d.meaning);}
@@ -101,7 +101,7 @@ test('invalid, safety and historical reports never get new insights',()=>{
   assert.equal(resultInsights(r),null);assert.throws(()=>privateReportText(r));
 });
 
-test('all 177 named result options are reachable without asserting unselected evidence',()=>{
+test('all 193 named result options are reachable without asserting unselected evidence',()=>{
   let count=0;
   for(const a of modules)for(const option of typeOptions(a.id)){
     count++;
@@ -113,7 +113,7 @@ test('all 177 named result options are reachable without asserting unselected ev
     assert.deepEqual([...identified].sort(),[...option.keys].sort());
     assert.ok(privateReportText(r).includes(t.name));
   }
-  assert.equal(count,177);
+  assert.equal(count,193);
 });
 
 test('corrupted stored dimensions, counts, evidence and context are rejected before rendering',()=>{

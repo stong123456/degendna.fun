@@ -146,7 +146,9 @@ export function reportView(el, raw, options) {
         evidenceList(el, n.evidence)
       ])),
       showFirstStep ? el('article', {class: 'state-step first-action'}, [
-        el('small', {}, '今天可以试试'), el('p', {}, status.steps[0].text)
+        el('small', {}, '今天可以试试'), el('p', {}, status.steps[0].text),
+        options.backToTrading && !notices.length && !support
+          ? el('button', {class:'practice-toggle', onclick:options.backToTrading}, '去交易改善选一个练习') : null
       ]) : null,
       support || notices.length ? action('查看即时安全支持', () => setRoute('safety')) : null,
       el('div', {class: 'answer-stats'}, [
@@ -189,7 +191,7 @@ export function reportView(el, raw, options) {
       error ? el('p', {role: 'alert'}, error) : null,
       el('div', {class: 'care-options'}, [
         saved ? action('已保存，查看本地记录', () => setRoute('records')) : action('将这份报告保存到本机', options.save),
-        action('导出私密文字报告', options.download), action('返回自测库', () => setRoute('library')),
+        action('导出私密文字报告', options.download), options.backToTrading ? action('返回交易改善', options.backToTrading) : action('返回心理自测', () => setRoute('library')),
         action('我现在需要即时支持', () => setRoute('safety'))
       ])
     ])

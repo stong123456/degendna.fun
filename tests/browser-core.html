@@ -29,7 +29,7 @@
       check(button && !button.disabled, `Missing/enabled button: ${text}`); button.click();
     };
     const startQuick = (doc) => {
-      doc.querySelector('button[aria-label="自测库"]').click();
+      doc.querySelector('button[aria-label="心理自测"]').click();
       doc.querySelector('.soft-module').click();
     };
     const fillQuick = (doc) => {
@@ -63,6 +63,26 @@
           frame.contentWindow.addEventListener('unhandledrejection', e => runtimeErrors.push(String(e.reason)));
           const recordsBefore = frame.contentWindow.localStorage.getItem('degendna-mental-lab-records');
           check(doc.querySelector('.product-shell'),'App did not load');
+          doc.querySelector('[data-entry="library"]').click();
+          check(doc.querySelectorAll('.library-grid .soft-module:not([hidden])').length === 14, 'Missing psychological checks or safety entry');
+          doc.querySelector('.library-grid .soft-module:last-child').click();
+          check(doc.querySelector('.safety-hero'), 'Missing safety page from library');
+          doc.querySelector('button[aria-label="首页"]').click();
+          check(doc.querySelector('.question-preview'), 'Safety landing broke home preview');
+          doc.querySelector('[data-entry="trading"]').click();
+          check(doc.querySelectorAll('[data-topic]').length === 8,'Missing trading scenarios');
+          doc.querySelector('[data-topic="capital"]').click();
+          const original = doc.querySelector('.practice-action').textContent;
+          doc.querySelector('.practice-toggle').click();
+          check(doc.querySelector('.practice-action').textContent !== original,'Practice did not simplify');
+          doc.querySelector('.practice-actions .primary').click();
+          choose(doc, 'cp8', '1');
+          press(doc, '查看已答 1 题的结果');
+          check(doc.querySelector('.current-state').textContent.includes('逾期还款'), 'Missed capital notice');
+          check(!doc.querySelector('#result .practice-toggle'), 'A practice displaced practical support');
+          [...doc.querySelectorAll('#report-files button')].find(b => b.textContent === '返回交易改善').click();
+          check(doc.querySelector('[data-topic="capital"][aria-pressed="true"]'), 'Wrong topic on return');
+          doc.querySelector('.open-mental').click();
           startQuick(doc);
           const saveOption = doc.querySelector('input[type="checkbox"]');
           check(saveOption && !saveOption.checked, 'New assessment must default to no saving');
@@ -102,7 +122,7 @@
           check(!doc.querySelector('#result') && !doc.querySelector('.status-panel'),'Report/history visible during safety support');
           check(frame.contentWindow.getComputedStyle(doc.querySelector('.intro-panel')).display === 'none','Safety blocked by decorative intro');
           check(doc.querySelector('.safety-hero').getBoundingClientRect().top < 160,'Safety guidance below fold');
-          doc.querySelector('button[aria-label="交易心理"]').click(); doc.querySelector('.soft-module').click();
+          doc.querySelector('button[aria-label="交易改善"]').click(); doc.querySelector('.full-trading').click();
           check(doc.querySelectorAll('.question-card').length === 50,'Trading bank incomplete');
           const picker=doc.querySelector('.answer-nav select');
           check(picker.options.length===9, 'Long form navigation incomplete');

@@ -7,6 +7,7 @@ import { privateReportText } from "./report-text.js";
 import { careTools } from "./care-tools.js";
 import { currentState } from "./current-state.js";
 import { tradingTopics, topicJourneys } from './trading-topics.js';
+import { isTrading, practice, tradingView } from './trading-practice.js';
 import { resetView, resetTools, clearResetMemory } from './reset.js';
 import { playView, clearPlayMemory } from './play.js';
 import { privacyView, writeDraft, readDraft, DRAFT_KEY, downloadFile, validateBackup, REPORT_KEY } from './privacy.js';
@@ -34,6 +35,7 @@ const initialTheme = new URLSearchParams(location.search).get("theme") || readPr
 const state = {
   route: routes.includes(new URLSearchParams(location.search).get('page')) ? new URLSearchParams(location.search).get('page') : "home",
   activeAssessmentId: "fomo",
+  practiceId: "fomo",
   resetTool: new URLSearchParams(location.search).get("tool") || "pause",
   answers: {},
   context: {},
@@ -48,13 +50,13 @@ const state = {
 
 const navItems = [
   ["home", "首页", "house"],
+  ["trading", "交易改善", "chart-no-axes-combined"],
+  ["library", "心理自测", "brain"],
   ["account", "我的账号", "circle-user-round"],
   ["version", "核对解读版本", "file-check-2"],
   ["play", "Play 趣味风格", "sparkles"],
   ["reset", "Reset 缓冲工具", "leaf"],
-  ["library", "自测库", "layout-grid"],
   ["scenes", "生活场景", "compass"],
-  ["trading", "交易心理", "chart-no-axes-combined"],
   ["care", "日常照顾", "sprout"],
   ["xiaojing", "小镜 AI", "messages-square"],
   ["records", "本地记录", "book-open"],
@@ -74,6 +76,7 @@ function el(tag, attrs = {}, children = []) {
     if (key === "class") node.className = value;
     else if (key === "html") node.innerHTML = value;
     else if (key.startsWith("on") && typeof value === "function") node.addEventListener(key.slice(2).toLowerCase(), value);
+    else if (key.startsWith("aria-") && typeof value === "boolean") node.setAttribute(key, String(value));
     else if (value !== false && value !== null && value !== undefined) node.setAttribute(key, value === true ? "" : String(value));
   }
   for (const child of Array.isArray(children) ? children : [children]) {
@@ -141,6 +144,7 @@ function setRoute(route) {
 }
 
 function selectAssessment(id, route = "home") {
+  if (assessmentMap[id]?.safetyOnly) return setRoute('safety');
   if (Object.keys(state.answers).length && !state.lastResult && !confirm('开始另一套自查会清空当前内存中的回答。已主动保存的草稿仍会保留。继续吗？')) return;
   state.activeAssessmentId = id;
   state.saveLocal = false;
@@ -149,7 +153,7 @@ function selectAssessment(id, route = "home") {
   state.lastResult = null;
   state.savedThisRun = false;
   state.storageError = "";
-  state.route = assessmentMap[id]?.safetyOnly ? "safety" : route;
+  state.route = route;
   render();
   window.scrollTo(0, 0);
 }
@@ -158,13 +162,27 @@ function getActiveAssessment() {
   return assessmentMap[state.activeAssessmentId] || assessments[0];
 }
 
+function inTrading() {
+  return state.route === 'trading' || state.route === 'assessment' && isTrading(getActiveAssessment());
+}
+
+function openPractice(id) {
+  if (practice[id]) state.practiceId = id;
+  setRoute('trading');
+}
+
+function openTool(id) {
+  state.resetTool = id;
+  setRoute('reset');
+}
+
 function shell(content) {
   return el("div", { class: `product-shell theme-${state.theme}`, "data-route": state.route }, [
     iconRail(),
     sideIntro(),
     el("main", { class: "workspace", id: "main-content" }, [
       el("header", { class: "workspace-toolbar" }, [
-        el("span", { class: "breadcrumb" }, state.route === "play" ? "PLAY / 趣味探索" : state.route === "reset" ? "RESET / 给自己一点缓冲" : "MENTAL LAB / 个人觉察空间"), compactThemeSwitch(), el("button",{class:"ghost-action account-entry",onclick:()=>setRoute("account")},"注册 / 我的账号")
+        el("span", { class: "breadcrumb" }, inTrading() ? "TRADING / 交易改善" : state.route === "play" ? "PLAY / 趣味探索" : state.route === "reset" ? "RESET / 给自己一点缓冲" : "MENTAL LAB / 个人觉察空间"), compactThemeSwitch(), el("button",{class:"ghost-action account-entry",onclick:()=>setRoute("account")},"注册 / 我的账号")
       ]), ...content,
       el("footer", { class: "workspace-footer" }, [
         el("span", {}, "你不是账户余额，也不是一次交易结果。"),
@@ -197,12 +215,12 @@ function sideIntro() {
     el("img", { class: "intro-art", src: `/mental-lab/assets/${state.theme}.png`, alt: "", "aria-hidden": "true" }),
     el("div", { class: "brand-lockup" }, [
       el("strong", {}, "DegenDNA"),
-      el("span", {}, "Mental Lab")
+      el("span", {}, inTrading() ? "Trading" : "Mental Lab")
     ]),
     el("section", { class: "intro-copy" }, [
-      el("span", { class: "intro-eyebrow" }, theme.label),
-      el("h1", {}, theme.heading),
-      el("p", {}, "照顾自己的开始，\n是愿意听听内心的声音。")
+      el("span", { class: "intro-eyebrow" }, inTrading() ? "TRADING PRACTICE" : theme.label),
+      el("h1", {}, inTrading() ? "做决定前，\n停一下。" : theme.heading),
+      el("p", {}, inTrading() ? "上次是什么让你改变了计划？\n这次想先做哪一步？" : "照顾自己的开始，\n是愿意听听内心的声音。")
     ]),
     el("button", { class: "safety-card", onclick: () => setRoute("safety") }, [
       el("span", { class: "soft-icon" }, icon("heart-handshake")),
@@ -240,8 +258,22 @@ function assessmentRail() {
 
 function statusRail() {
   if (state.route === 'assessment') return assessmentRail();
+  if (state.route === 'trading') return el('aside', {class:'status-panel'}, [
+    el('section', {class:'status-card'}, [
+      el('h2', {}, '一次练一个动作'),
+      el('ol', {class:'gentle-steps'}, ['选一个常遇到的情境', '试试自己能做到的动作', '用工具回顾当时的选择'].map(text => el('li', {}, text))),
+      el('button', {class:'text-action', onclick:()=>setRoute('reset')}, ['查看全部工具', icon('arrow-right')])
+    ]),
+    el('section', {class:'privacy-note'}, [
+      icon('lock-keyhole'), el('strong', {}, '选择留在本页'),
+      el('span', {}, '练习不读取个人报告。自查和复盘需主动保存，记录只留在当前浏览器。'),
+      el('button', {class:'text-action', onclick:()=>setRoute('privacy')}, ['隐私与备份', icon('arrow-right')])
+    ])
+  ]);
   const records = getRecords().filter(isCurrentRecord);
-  const latest = records[0];
+  const latest = state.route === 'library'
+    ? records.find(row => !isTrading(assessmentMap[row.id]))
+    : records[0];
   const dims = latest?.domains || [];
 
   return el("aside", { class: "status-panel" }, [
@@ -260,7 +292,7 @@ function statusRail() {
       ]),
       el("div", { class: "score-row" }, [
         el("div", {}, [
-          el("span", {}, latest ? latest.title : "还没有自测记录"),
+          el("span", {}, latest ? latest.title : state.route === 'library' ? '还没有心理自测记录' : '还没有自测记录'),
           el("strong", {}, latest ? "回答画像" : "从了解开始"),
           el("small", {}, latest ? `${latest.answered}/${latest.totalItems} 项有效回答` : "按照自己的节奏就好")
         ]),
@@ -303,7 +335,7 @@ function setTheme(theme) {
 
 function homeView() {
   const active = getActiveAssessment();
-  const modules = ["fomo", "loss", "marketbound", "execution"].map((id) => assessmentMap[id]);
+  const modules = ["fomo", "loss", "quick", "sleep"].map((id) => assessmentMap[id]);
   return shell([
     el("section", { class: "workspace-head" }, [
       el("div", {}, [
@@ -314,12 +346,14 @@ function homeView() {
       el("span", { class: "section-count" }, "01 / EXPLORE")
     ]),
     el('section', {class:'product-lines', 'aria-label':'选择产品入口'}, [
-      ['play','PLAY','认识我的交易风格','8 个趣味情境 · 可下载风格卡'],
-      ['library','MENTAL LAB','看看最近的自己','18 套成人原创自查 · 默认不保存'],
-      ['reset','RESET','给自己一点缓冲','7 个工具 · 暂停、复盘和睡前收尾']
-    ].map(([route,name,title,copy])=>el('button',{class:'product-line',onclick:()=>setRoute(route)},[el('small',{},name),icon('arrow-up-right'),el('h3',{},title),el('p',{},copy)]))),
+      ['trading','TRADING','交易改善',tradingTopics.length + ' 个情境 · ' + (tradingTopics.length + 1) + ' 套自查'],
+      ['library','MENTAL LAB','心理自测',mentalModules.length + ' 套心理与生活自查'],
+      ['play','PLAY','交易风格','8 题生成风格卡'],
+      ['reset','RESET','复盘工具','7 个工具 · 暂停与复盘']
+    ].map(([route,name,title,copy])=>el('button',{class:'product-line', 'data-entry':route, onclick:()=>setRoute(route)},[el('small',{},name),icon('arrow-up-right'),el('h3',{},title),el('p',{},copy)]))),
     draftBanner(),
     el('section',{class:'care-card'},[el('h3',{},'从最近的一件事开始'),el('div',{class:'journey-grid'},topicJourneys.map(j=>el('button',{class:'secondary',onclick:()=>selectAssessment(j.id,'assessment')},j.label)))]),
+    el("h3", {class: "preview-title"}, "选一套，试答第一题"),
     el("section", { class: "module-showcase" }, modules.map((module) => moduleTile(module, module.id === active.id))),
     previewQuestion(active)
   ]);
@@ -414,33 +448,45 @@ function previewOption(option, item) {
   ]);
 }
 
+const mentalModules = assessments.filter(a => !a.safetyOnly && !isTrading(a));
 function libraryFilters(list) {
-  const categories = ['全部', '交易心理', '日常状态', '生活场景'];
-  const group = item => item.id === 'trading' || item.category === '交易专题' ? '交易心理'
-    : item.category === '生活场景' ? '生活场景' : '日常状态';
+  const categories = ['心理自测', '日常状态', '生活场景', '全部自查'];
+  const matches = (item, name) => {
+    if (name === '全部自查') return true;
+    if (isTrading(item)) return false;
+    if (name === '心理自测') return true;
+    return (item.category === '生活场景' ? '生活场景' : '日常状态') === name;
+  };
   const buttons = categories.map((name, index) => el('button', {
     'aria-pressed': String(!index), onclick: () => {
       buttons.forEach((btn, i) => btn.setAttribute('aria-pressed', String(i === index)));
       document.querySelectorAll('.library-grid .soft-module').forEach((tile, i) => {
-        tile.hidden = Boolean(index && !list[i].safetyOnly && group(list[i]) !== name);
+        tile.hidden = !list[i].safetyOnly && !matches(list[i], name);
       });
     }
-  }, `${name} ${list.filter(item => !item.safetyOnly && (!index || group(item) === name)).length}`));
+  }, `${name} ${list.filter(item => !item.safetyOnly && matches(item, name)).length}`));
   return el('nav', {class: 'library-filters', 'aria-label': '按主题筛选自查'}, buttons);
 }
 
 function libraryView(filter = null) {
-  const list = filter === 'scenes' ? assessments.filter(item => item.category === '生活场景') : filter ? assessments.filter((item) => item.id === filter || filter === 'trading' && item.category === '交易专题') : assessments;
+  const list = filter === 'scenes' ? assessments.filter(item => item.category === '生活场景') : assessments;
   return shell([
     el("section", { class: "workspace-head" }, [
       el("div", {}, [
-        el("h2", {}, filter === 'scenes' ? '从生活里的一件事开始' : filter ? "交易心理自查" : "完整模块库"),
-        el("p", {}, filter === 'scenes' ? '六套原创自查，每套 24 题、6 个观察角度。工作、信息、行动、关系、自我评价和生活变化，可以分开慢慢了解。' : filter ? "观察行情、仓位、亏损、FOMO、睡眠和自我评价之间的关系。" : "从近期感受、交易习惯到六种生活场景，选择此刻最关心的一部分。无需一次做完。")
+        el("h2", {}, filter === 'scenes' ? '从生活里的一件事开始' : "心理自测"),
+        el("p", {}, filter === 'scenes' ? '六套原创自查，每套 24 题、6 个观察角度。工作、信息、行动、关系、自我评价和生活变化，可以分开慢慢了解。' : "从情绪、睡眠、压力或最近的一件事开始。无需交易经历，回答默认不保存。")
       ]),
       el("button", { class: "ghost-action", onclick: () => setRoute("method") }, "查看方法")
     ]),
     !filter ? libraryFilters(list) : null,
-    el("section", { class: "library-grid" }, list.map((module) => moduleTile(module, module.id === state.activeAssessmentId)))
+    !filter ? el('button', {class:'library-trading', onclick:()=>setRoute('trading')}, [
+      '想了解交易习惯？前往交易改善', icon('arrow-up-right')
+    ]) : null,
+    el("section", { class: "library-grid" }, list.map(module => {
+      const tile = moduleTile(module, module.id === state.activeAssessmentId);
+      tile.hidden = !filter && isTrading(module);
+      return tile;
+    }))
   ]);
 }
 
@@ -497,7 +543,9 @@ function assessmentView() {
   return shell([
     el("section", { class: `test-panel accent-${assessment.accent}`, hidden: Boolean(state.lastResult) }, [
       el('div', { class: 'test-head' }, [
-        el('button', { class: 'ghost-action', onclick: () => setRoute('library') }, '返回模块库'),
+        isTrading(assessment)
+          ? el('button', { class: 'ghost-action', onclick: () => openPractice(assessment.id) }, '返回交易改善')
+          : el('button', { class: 'ghost-action', onclick: () => setRoute('library') }, '返回心理自测'),
         el('div', {}, [
           el('h2', {}, assessment.title),
           el('p', {}, `${assessment.scope} · ${assessment.domains.length} 组 ${assessment.items.length} 题 · 约 ${assessment.minutes} 分钟`)
@@ -509,7 +557,7 @@ function assessmentView() {
         el('p', {}, '按实际发生的频率选择。没遇到相应情境、无法判断或不想回答时，可以跳过。'),
         el('details', {}, [el('summary', {}, '怎样区分“从不”和“跳过”？'),
           el('p', {}, '有相应机会，但描述的事一次也没发生，选“从不”。没有相应机会，选“不适用 / 不愿回答”。跳过和留空都不计入频率。'),
-          el('p', {}, assessment.id === 'trading' || assessment.category === '交易专题'
+          el('p', {}, isTrading(assessment)
             ? '例如，看到行情波动但从没因此改变计划，可选“从不”。期间没有看行情，则可以跳过相关题。'
             : '例如，问到需要帮助时是否求助。如果曾需要帮助但一次都没开口，可选“从不”。如果这段时间没有这种需要，可以跳过。'),
           assessment.introduction ? el('p', {}, assessment.introduction) : null
@@ -626,7 +674,7 @@ function resultPanel(result) {
   return reportView(el, result, {
     previous, recordDate, focusSection, setRoute, tools: recommendedTools(result),
     saved: state.savedThisRun, error: state.storageError || state.recordsError,
-    openTool: id => { state.resetTool = id; setRoute('reset'); },
+    openTool, backToTrading: isTrading(assessmentMap[result.id]) ? () => openPractice(result.id) : null,
     edit: state.route !== 'assessment' ? null : () => {
       state.lastResult = null;
       state.savedThisRun = false;
@@ -741,9 +789,9 @@ function aboutView() {
       el("p", { class: "system-label" }, "A NOTE FROM STONE / 写给来到这里的你"),
       el("h2", {}, "为什么我做 DegenDNA？"),
       el("p", { class: "about-lead" }, "市场会波动，钱包会回撤，人也要好好休息。"),
-      el("p", {}, "我是石头，DegenDNA 的创建者，也是链上照妖镜的主理人。我平时研究 AI Agent、自动交易、预测市场和链上数据，也喜欢用小工具观察市场、观察自己。"),
+      el("p", {}, "我是石头，DegenDNA 的创建者。我平时研究 AI Agent、自动交易、预测市场和链上数据，也喜欢用小工具观察市场、观察自己。"),
       el("h3", {}, "从看钱包，到看见钱包背后的人"),
-      el("p", {}, "链上照妖镜最初是一个用代码和抽象感对抗情绪低谷的加密实验。币圈里的盈亏、波动、错过机会和追高回撤，很容易把人的情绪越拉越紧。我想做一点有趣的东西，让大家能笑着看见自己的交易习惯，也记得好好爱自己。"),
+      el("p", {}, "DegenDNA 最初是一个用代码和抽象感对抗情绪低谷的加密实验。币圈里的盈亏、波动、错过机会和追高回撤，很容易把人的情绪越拉越紧。我想做一点有趣的东西，让大家能笑着看见自己的交易习惯，也记得好好爱自己。"),
       el("blockquote", {}, "它可以吐槽你的钱包，但不会定义你的人生。"),
       el("p", {}, "走到现在，我想把这份关心放得更近一些。除了交易，我们也会疲惫、睡不好、被压力推着走。于是有了 Mental Lab：留一块安静的地方，让你慢下来，听听自己最近的感受，看看身边还有哪些支持。"),
       el("h3", {}, "我希望你带走的，是对自己多一点理解"),
@@ -826,11 +874,14 @@ function routeView() {
   if (state.route === "account") return shell([accountView(el,setRoute)]);
   if (state.route === 'play') return shell([playView(el)]);
   if (state.route === 'reset') return shell([resetView(el,state.resetTool,()=>setRoute('safety'))]);
-  if (state.route === 'privacy') return shell([privacyView(el,()=>{state.answers={};state.context={};state.lastResult=null;state.savedThisRun=false;clearCareMemory();clearResetMemory();clearPlayMemory();})]);
+  if (state.route === 'privacy') return shell([privacyView(el,()=>{state.answers={};state.context={};state.lastResult=null;state.savedThisRun=false;state.practiceId='fomo';clearCareMemory();clearResetMemory();clearPlayMemory();})]);
   if (state.route === 'scenes') return libraryView('scenes');
   if (state.route === 'care') return shell([careTools(el, () => setRoute('safety'), () => setRoute('xiaojing'))]);
   if (state.route === "library") return libraryView();
-  if (state.route === "trading") return libraryView("trading");
+  if (state.route === "trading") return shell([tradingView(el, icon, {
+    selected: state.practiceId, select: id => { state.practiceId = id; },
+    start: id => selectAssessment(id, 'assessment'), openTool, setRoute
+  })]);
   if (state.route === "assessment") return assessmentView();
   if (state.route === "records") return recordsView();
   if (state.route === "safety") return safetyView();

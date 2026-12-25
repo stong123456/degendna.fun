@@ -1,18 +1,23 @@
 # DegenDNA
 
-[正式版 v2.3.1](https://github.com/stong123456/degendna.fun/tree/v2.3.1) · [版本记录](CHANGELOG.md) · [TapeGit 源码](https://tapegit.com/repo.html?r=4.2.101) · [v2.4.0 交易习惯练习规划（未上线）](docs/product-lines/v2.4.0.md)
+[正式版 v2.3.1](https://github.com/stong123456/degendna.fun/tree/v2.3.1) · [版本记录](CHANGELOG.md) · [TapeGit 源码](https://tapegit.com/repo.html?r=4.2.101) · [v2.4.0 交易改善（开发中）](docs/product-lines/v2.4.0.md)
 
-DegenDNA 面向成年交易者和 Web3 创作者，提供交易风格小游戏、18 套原创自查和 7 个日常复盘工具。无需登录，自查在浏览器内完成，不提供诊断或投资建议。
+DegenDNA 帮助成年交易者回看自己做决定的过程，也为想了解睡眠、情绪、压力或生活变化的人提供独立的心理自测。无需登录，自查在浏览器内完成，不提供诊断或投资建议。
+
+**当前开发版 v2.4.0** 将交易改善和心理自测并列放在首页。两页合计 22 套原创自查、401 道题。正式站和 TapeGit 目前仍是 v2.3.1，含 18 套自查、353 道题。
 
 [打开网站](https://degendna.fun/) · [交易心理](https://degendna.fun/?page=trading) · [隐私与备份](https://degendna.fun/?page=privacy) · [安全支持](https://degendna.fun/?page=safety)
 
 ## 从哪里开始
 
+下表为开发版入口。启动本地服务后即可体验。
+
 | 想做什么 | 入口 | 你会得到什么 |
 | --- | --- | --- |
-| 轻松玩一轮 | [Play](https://degendna.fun/?page=play) | 8 个想象情境，一张可预览、下载的娱乐风格卡 |
-| 看看最近的状态 | [Mental Lab](https://degendna.fun/?page=library) | 18 套成人原创自查，共 353 道观察题。按主题筛选、分组作答，报告可展开核对每道题的回答 |
-| 给自己一点缓冲 | [Reset](https://degendna.fun/?page=reset) | 下单前暂停、亏损复盘、睡前收尾等 7 个工具，以及最近 7 天的使用回顾 |
+| 改善交易习惯 | [交易改善](http://127.0.0.1:8787/?page=trading) | 8 个交易情境。每个情境有一项练习和一套 12 题专题。也可以用 50 题综合自查回顾最近 30 天 |
+| 看看最近的状态 | [心理自测](http://127.0.0.1:8787/?page=library) | 7 套日常状态和 6 套生活场景自查。无需交易经历，可查看每个题组的原题和回答 |
+| 轻松玩一轮 | [Play](http://127.0.0.1:8787/?page=play) | 8 个想象情境，一张可预览、下载的娱乐风格卡 |
+| 给自己一点缓冲 | [Reset](http://127.0.0.1:8787/?page=reset) | 下单前暂停、亏损复盘、睡前收尾等 7 个工具，以及最近 7 天的使用回顾 |
 
 比如，看到别人晒收益就想临时改计划，可以从 [FOMO 与比较压力](https://degendna.fun/?page=trading) 开始，再用[下单前暂停卡](https://degendna.fun/?page=reset&tool=pause)写下原计划和现在的想法。两步可以单独使用，自查答案不会自动填入工具。
 
@@ -33,7 +38,7 @@ DegenDNA 面向成年交易者和 Web3 创作者，提供交易风格小游戏�
 
 ## 本地开发
 
-建议使用 Node.js 22.12+ 和 npm。主服务启动时会加载 `ethers`，本地体验三个核心入口无需配置账号、钱包或模型密钥。
+建议使用 Node.js 22.12+ 和 npm。主服务启动时会加载 `ethers`，本地体验这四个入口无需配置账号、钱包或模型密钥。
 
 ```sh
 git clone https://github.com/stong123456/degendna.fun.git

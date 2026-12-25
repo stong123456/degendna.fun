@@ -4,6 +4,10 @@ import { plainFacet } from './plain-reflections.js';
 // A transparent reading of reported experiences and functioning, not a clinical scale.
 export const stateRuleVersion = 'current-state-20261225';
 const checkpoints = {
+  signals: '遇到下一条热门消息时，能否指出原始出处，并说出哪一部分还没有得到证实？',
+  capital: '下次安排资金时，能不能说清哪些已经被占用，近期必要开支有没有着落？有困难时先寻求实际帮助。',
+  holding: '回顾一次持有或退出决定，能否说出当时已知的一条依据，并将之后的涨跌单独放在一边？',
+  winning: '回想盈利后的第一次决定，平时会做的检查里，哪些保留了，哪些略过了？',
   fomo: '再遇到一条收益消息时，能否先说出自己的原计划、哪些信息还不知道，再决定要不要继续看？',
   loss: '下一次想到亏损时，能否把当时的事实和后来的评价分开，给生活中必要的事留出时间？',
   marketbound: '回想一次原定的休息或进餐，是否被行情打断？哪些提醒确实需要保留？',

@@ -32,7 +32,7 @@ export function versionView(el) {
     el('p',{class:'note-band'},'文件一致性只说明字节与公开清单相符，不能证明题库科学有效、解释准确或已经完成链上发布。注册、AI及个人答案不属于公开上链内容。'),
     el('p',{role:'status','aria-live':'polite'},message),error?el('p',{role:'alert'},error):null,
     manifest?el('section',{class:'care-card'},[
-      el('h3',{},'本次公开版本'),el('p',{},`构建方式：${productBuild.mode==='deweb'?'DeWEB 静态核心包':'正式网站'}`),
+      el('h3',{},manifest.productVersion ? 'DegenDNA v'+manifest.productVersion : '本次公开版本'),el('p',{},`构建方式：${productBuild.mode==='deweb'?'DeWEB 静态核心包':'正式网站'}`),
       el('p',{},`清单标识：${manifest.releaseId}`),el('p',{},`清单生成依据：${manifest.sourceRevision}`),
       el('p',{},`解释规则：${manifest.interpretationVersion}；近期类型：${manifest.typeVersion}`),
       el('details',{},[el('summary',{},'各测评题库版本'),el('ul',{},manifest.modules.map(m=>el('li',{},`${m.title}：${m.version}，${m.scope}`)))]),
