@@ -723,3 +723,53 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
   .trading-workspace .workspace-head p { grid-row:2; grid-column:1 / -1; margin-top:0; }
   .practice-jump { grid-column:2; grid-row:1; }
 }
+
+/* One specific recommendation leads the report, with supporting answers close by. */
+#result .current-state[data-guidance=trading] {
+  --purple-deep:var(--trade);
+  background:linear-gradient(135deg,var(--trade-light),var(--panel) 60%);
+}
+#result .guide-label { font-size:13px; margin-bottom:-7px; color:var(--purple-deep); }
+#result .guide-source { display:grid; grid-template-columns:auto minmax(0,1fr); gap:10px; align-items:baseline; }
+#result .guide-source small { font-size:12px; }
+#result .guide-source p { color:var(--ink); font-size:15px; line-height:1.75; }
+#result .guide-source .guide-reason { grid-column:1 / -1; color:color-mix(in srgb,var(--ink) 58%,var(--muted)); }
+#result .current-state .first-action { display:grid; grid-template-columns:minmax(0,1fr); padding:16px 20px 10px; gap:3px; }
+#result .current-state[data-guidance=trading] .first-action { background:var(--trade-light); }
+#result .current-state .first-action p { grid-column:1; font-size:17px; line-height:1.75; color:var(--ink); }
+.guide-links,.takeaway { display:flex; align-items:center; flex-wrap:wrap; gap:4px 18px; }
+#result .guide-links a,.guide-links button { display:inline-flex; align-items:center; min-height:42px; font-size:13px; }
+#result .guide-links button { color:var(--purple-deep); }
+#result :is(.connected-answers,.retained-practice) {
+  padding:18px 20px; border:1px solid var(--line); border-radius:12px; display:grid; gap:8px; background:var(--panel); margin:16px 0;
+}
+#result :is(.connected-answers,.retained-practice) p:last-of-type { color:var(--ink); }
+#result .state-step { padding:18px 0; }
+#result .state-step p { font-size:15px; color:color-mix(in srgb,var(--ink) 75%,var(--muted)); }
+#result .report-rehearsal { grid-column:2; margin-top:8px; }
+.rehearsal-choices { display:flex; flex-wrap:wrap; gap:8px; }
+.rehearsal-choices button { padding:9px 14px; min-height:44px; font-size:14px; border:1px solid var(--line); border-radius:8px; background:var(--panel); }
+.rehearsal-choices button:hover { border-color:var(--trade); }
+.rehearsal-choices button[aria-pressed=true] { color:var(--panel); background:var(--trade); }
+#result .report-rehearsal .rehearsal-response:not(:empty) { background:var(--trade-light); color:var(--ink); padding:14px; margin:12px 0 4px; border-radius:8px; }
+#result .report-rehearsal small { display:block; font-weight:400; line-height:1.65; margin-top:10px; color:var(--muted); }
+#result .plan-checkpoint { font-size:13px; margin:12px 0; }
+.takeaway { margin:20px 0; gap:12px; }
+.takeaway small { max-width:340px; }
+@media(max-width:600px) {
+  #result .current-state .first-action { padding:12px 14px 8px; }
+  #result .current-state .first-action p { font-size:16px; }
+  #result .guide-source { display:block; }
+  #result .guide-source .guide-reason { margin-top:8px; }
+  #result .guide-links { gap:0 12px; }
+  #result .guide-links a,.guide-links button { font-size:12px; }
+  .rehearsal-choices { display:grid; grid-template-columns:1fr 1fr; }
+  .rehearsal-choices button { padding:9px 5px; font-size:13px; }
+}
+
+#result .report-rehearsal .rehearsal-question { margin:6px 0 10px; font-weight:600; color:var(--ink); }
+#result .first-action .leave-report { color:var(--muted); font-size:12px; line-height:1.6; font-weight:400; }
+#result .financial-item { display:grid; gap:5px; padding:12px 0; border-bottom:1px solid var(--line); }
+#result .financial-item small { font-size:14px; line-height:1.7; color:color-mix(in srgb,var(--ink) 52%,var(--muted)); }
+#result .financial-item p { color:var(--ink); font-size:16px; line-height:1.7; }
+#result .financial-note { display:block; padding:10px 0; line-height:1.6; }

@@ -1,3 +1,4 @@
+import { guidanceText } from './report-guidance.js';
 import { humanizeReport } from './report-copy.js';
 import { currentState } from './current-state.js';
 import { recentType } from './recent-type.js';
@@ -21,6 +22,7 @@ export function privateReportText(raw) {
   const result = humanizeReport(raw);
   const status = currentState(result);
   const type = recentType(result);
+  const [answer, ...details] = guidanceText(status);
   const {version, exercise} = resultInsights(result);
   return [
     'DegenDNA 私密自查报告', result.title,
@@ -28,10 +30,11 @@ export function privateReportText(raw) {
     `题库 ${result.version} · 当前解读 ${version} · ${status.ruleVersion}`,
     `有效回答 ${result.answered}/${result.totalItems} · 主动跳过 ${result.skipped} · 尚未作答 ${result.totalItems - result.answered - result.skipped}`,
     '仅依据本次自报回答，原创工具，尚未经临床验证，不是诊断。请保管文件，不建议公开分享。',
-    status.title, status.description,
+    status.title, status.guidance?.mode === 'trading' || status.guidance?.mode === 'mental' ? null : status.description,
     ...result.notices.filter(n => n.title !== status.title).flatMap(n => [n.title, n.text]),
-    ...status.reasons, ...status.caveats, ...result.warnings,
+    answer,
     '行动建议', ...status.steps.map(s => `${s.when} · ${s.title}\n${s.text}`),
+    ...details, ...status.reasons, ...status.caveats, ...result.warnings,
     status.checkpoint, status.escalation,
     '分组回答与解读', ...result.domains.map(domainText),
     '生活影响与背景', ...result.context.map(e => `${e.question}　${e.label}`),
@@ -40,5 +43,5 @@ export function privateReportText(raw) {
     exercise.matched ? '情境练习' : '可选的一般练习，尚无足够个体依据',
     exercise.exercise, exercise.example, exercise.trap, exercise.checkpoint, exercise.question,
     result.support.title, result.support.text, ...result.limitations
-  ].join('\n\n');
+  ].filter(Boolean).join('\n\n');
 }

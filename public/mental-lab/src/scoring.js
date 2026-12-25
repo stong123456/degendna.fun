@@ -130,6 +130,16 @@ const financialSteps = {
   tr51: '先列清实际持仓及涉及的共同资金。在安全的前提下，和共同承担责任的人核对情况。'
 };
 
+export const financialOrder = ['tr41','ls3','cp7','cp8','cp9','tr49','tr47','tr50','tr51','tr43'];
+
+export const financialNote = '即使只发生过一次也值得关注。必要时请可信任的人或正规财务支持服务协助。这不是投资建议。';
+
+// Display each reported item with its own response and practical next step.
+export function financialRows(evidence) {
+  const byId = new Map(evidence.map(e => [e.id,e]));
+  return financialOrder.filter(id => byId.has(id)).map(id => ({item:byId.get(id),action:financialSteps[id]}));
+}
+
 function noticesFor(assessment, answers) {
   const definitions = {
     financial: ["单独关注资金与生活安全", "先核对基本生活资金与交易边界。"],
@@ -141,8 +151,8 @@ function noticesFor(assessment, answers) {
     if (!evidence.length) return [];
     if (type !== 'financial') return [{ type, title, text, evidence }];
     // Prefer the most immediate practical need, without inferring debt or losses.
-    const first = ['tr41','ls3','cp7','cp8','cp9','tr49','tr47','tr50','tr51','tr43'].find(id => evidence.some(e => e.id === id));
-    return [{ type, title, text: (financialSteps[first] || text) + ' 即使只发生过一次也值得关注。必要时请可信任的人或正规财务支持服务协助。这不是投资建议。', evidence }];
+    const steps = financialRows(evidence).map(row => row.action);
+    return [{ type, title, text: (steps.join(' ') || text) + ' ' + financialNote, evidence }];
   });
 }
 

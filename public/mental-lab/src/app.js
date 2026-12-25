@@ -672,9 +672,11 @@ function resultPanel(result) {
   if (!isCurrentRecord(result)) return el("p", {}, "旧版结果不作新版解释，请重新自查。旧记录仍保留在本地。" );
   const previous = previousComparableRecord(result, getRecords());
   return reportView(el, result, {
-    previous, recordDate, focusSection, setRoute, tools: recommendedTools(result),
+    previous, recordDate, focusSection, setRoute, tools: priority => recommendedTools(result, priority),
     saved: state.savedThisRun, error: state.storageError || state.recordsError,
     openTool, backToTrading: isTrading(assessmentMap[result.id]) ? () => openPractice(result.id) : null,
+    practice: openPractice,
+    downloadCard: text => downloadFile('degendna-action.txt', text, 'text/plain;charset=utf-8'),
     edit: state.route !== 'assessment' ? null : () => {
       state.lastResult = null;
       state.savedThisRun = false;
@@ -853,8 +855,8 @@ function draftBanner() {
     el('button',{class:'secondary',onclick:()=>{state.activeAssessmentId=d.id;state.answers=d.answers;state.context=d.context;state.lastResult=null;state.saveLocal=false;state.savedThisRun=false;state.route='assessment';render();}},'继续这份草稿')
   ]);
 }
-function recommendedTools(result) {
-  const primary=assessmentMap[result.id]?.tool || topicJourneys.find(j=>j.id===result.id)?.tool || (result.id==='sleep'?'sleep':'daily');
+function recommendedTools(result, priority) {
+  const primary=priority || assessmentMap[result.id]?.tool || topicJourneys.find(j=>j.id===result.id)?.tool || (result.id==='sleep'?'sleep':'daily');
   return [...new Set([primary,'daily'])].map(id=>resetTools.find(t=>t.id===id)).filter(Boolean);
 }
 

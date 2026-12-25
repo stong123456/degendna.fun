@@ -1,8 +1,9 @@
 import { isCurrentRecord } from './scoring.js';
+import { withGuidance } from './report-guidance.js';
 import { plainFacet } from './plain-reflections.js';
 
 // A transparent reading of reported experiences and functioning, not a clinical scale.
-export const stateRuleVersion = 'current-state-20261225';
+export const stateRuleVersion = 'current-state-2.4-v2';
 const checkpoints = {
   signals: '遇到下一条热门消息时，能否指出原始出处，并说出哪一部分还没有得到证实？',
   capital: '下次安排资金时，能不能说清哪些已经被占用，近期必要开支有没有着落？有困难时先寻求实际帮助。',
@@ -103,7 +104,7 @@ export function currentState(result) {
   const evidence = notice ? notice.evidence : focus ? focus.evidence.filter(e => e.value >= (focus.frequent ? 3 : 2)).slice(0, 3) : [];
   const knowsImpact = impact.length === 3;
   const caveats = [];
-  if (!complete) caveats.push('部分频率回答还不充分；若上方给出明确建议，依据的是你主动提供的生活影响或单独需要关注的回答。');
+  if (!complete) caveats.push('部分频率回答还不充分。建议仅依据已答项目或你主动提供的生活影响，不能概括整体情况。');
   if (!knowsImpact && !(focus && ['recurring', 'occasional'].includes(kind))) caveats.push('生活影响信息还不完整，因此不判断你是否仍能正常应付，也不推断严重程度。');
   if (ctx.intensity === 'none' && frequent.length) caveats.push('你也选择了“没有相应困扰”。这与较常出现的体验可能指向不同处境，请结合原题确认；这里不会替你修改答案。');
 
@@ -123,8 +124,8 @@ export function currentState(result) {
     // Functioning, persistence or intensity should take precedence over generic exercises.
     steps.unshift({ ...steps.splice(1, 1)[0], when: '优先安排' });
   }
-  return { ruleVersion: stateRuleVersion, kind, title, description, reasons, evidence, caveats, priority, steps,
+  return withGuidance(result, { ruleVersion: stateRuleVersion, kind, title, description, reasons, evidence, caveats, priority, steps,
     checkpoint: '看实际生活有没有变容易：困扰占用的时间、必要任务能否完成、是否更容易休息或获得帮助。没有变化时，可以缩小动作或调整安排，不把它归为你的失败。',
     escalation: '如果困扰加重、持续影响生活，或这些尝试没有帮助，请联系心理健康专业人员或医生；不必等满一周。若此刻可能伤害自己或无法保证安全，请立即使用安全支持入口、联系当地紧急服务或去急诊。',
-    boundary: '这是基于本次回答的近期状态与行动建议，不是疾病诊断，也不预测恢复时间。' };
+    boundary: '这是基于本次回答的近期状态与行动建议，不是疾病诊断，也不预测恢复时间。' }, {focus, professional, complete});
 }

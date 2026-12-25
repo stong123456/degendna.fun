@@ -4,6 +4,7 @@ import { chronologicalRecords, isCurrentRecord } from '../../../public/mental-la
 import { recentType } from '../../../public/mental-lab/src/recent-type.js';
 import { humanizeReport } from '../../../public/mental-lab/src/report-copy.js';
 import { mentalLink } from './mental-theme.js';
+import { guidanceText } from '../../../public/mental-lab/src/report-guidance.js';
 import { currentState } from '../../../public/mental-lab/src/current-state.js';
 import { resultInsights } from '../../../public/mental-lab/src/result-insights.js';
 
@@ -24,6 +25,7 @@ export default function RecentReportWorkspace({ theme }) {
   }
   const type = report ? recentType(report) : null;
   const status = report ? currentState(report) : null;
+  const [lead, ...notes] = status ? guidanceText(status) : [];
   const insights = report ? resultInsights(report) : null;
   return <main className="tool-workspace persona-workspace">
     <h1>聊聊我的近期自查</h1><p>看看自己最近在经历什么，也看看哪些小事曾经帮到你。</p>
@@ -32,7 +34,9 @@ export default function RecentReportWorkspace({ theme }) {
     {report && <section className="persona-result"><h2>{report.title}</h2>
       <p>{report.scope} · {new Date(report.createdAt).toLocaleDateString('zh-CN')} · 有效回答 {report.answered}/{report.totalItems} · 主动跳过 {report.skipped} · 尚未作答 {report.totalItems - report.answered - report.skipped}</p>
       {status && <article className="current-state" data-state={status.kind}>
-        <h3>{status.title}</h3><p>{status.description}</p>
+        <h3>{status.title}</h3>
+        {(!status.guidance?.answer || status.guidance.mode === 'maintain') && <p>{status.description}</p>}
+        {lead && <p>{lead}</p>}
         {report.notices.map(n => <section key={n.type}>
           {n.title !== status.title && <><h3>{n.title}</h3><p>{n.text}</p></>}
           <ul>{n.evidence.map(e => <li key={e.id}>{e.text}　{e.response}</li>)}</ul>
@@ -47,6 +51,7 @@ export default function RecentReportWorkspace({ theme }) {
         {status.steps.map(step => <section className="state-step" key={step.when}>
           <small>{step.when}</small><h4>{step.title}</h4><p>{step.text}</p>
         </section>)}
+        {notes.map((line,i) => <p key={i} style={{whiteSpace:'pre-line'}}>{line}</p>)}
         <details><summary>回看调整与求助时机</summary><p>{status.checkpoint}</p><p>{status.escalation}</p></details>
         <p>{status.boundary}</p>
       </article>}
@@ -65,7 +70,7 @@ export default function RecentReportWorkspace({ theme }) {
         </section>)}
         {insights.bridge && <p>{insights.bridge}</p>}
         {insights.unknown.length>0 && <p>暂不能概括：{insights.unknown.join('、')}</p>}
-        <h4>{insights.exercise.matched?'从本次回答出发':'可选的一般场景练习，尚无足够个体依据'}</h4><p>{insights.exercise.exercise}</p><p>{insights.exercise.example}</p><h4>容易忽略的地方</h4><p>{insights.exercise.trap}</p><h4>如何回看</h4><p>{insights.exercise.checkpoint}</p><p>{insights.exercise.question}</p><small>展示解读版本：{insights.version}</small>
+        <h4>{insights.exercise.matched?'本专题的延伸练习':'可选的一般场景练习，尚无足够个体依据'}</h4><p>{insights.exercise.exercise}</p><p>{insights.exercise.example}</p><h4>容易忽略的地方</h4><p>{insights.exercise.trap}</p><h4>如何回看</h4><p>{insights.exercise.checkpoint}</p><p>{insights.exercise.question}</p><small>展示解读版本：{insights.version}</small>
       </article>}
       {type && <article><h3>{type.name || '先不急着选一个类型'} {type.code || ''}</h3><p>{type.text}</p></article>}<p>如果想聊其中一件事，可以去“小镜聊聊”自己输入愿意分享的部分。</p></section>}
   </main>;

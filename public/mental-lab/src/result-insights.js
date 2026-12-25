@@ -3,7 +3,7 @@ import { isCurrentRecord } from './scoring.js';
 import { plainFacet, plainIntros } from './plain-reflections.js';
 
 // Presentation rules only. No new trait score, clinical cut-off or saved-answer schema.
-export const insightVersion = 'reflection-20261225-v4';
+export const insightVersion = 'reflection-2.4-v5';
 const guide = (lens, exercise, example, trap, checkpoint, question) => ({ lens, exercise, example, trap, checkpoint, question });
 export const moduleGuides = {
   signals: guide('从转发链条、不同意见、跟随行动和核查习惯看消息如何进入决定。', '选最近的一条群消息，写下最初出处、转发者的理解，以及你仍没有核实的一点。', '例如：原公告说正在讨论，有人说已经通过。我能找到讨论稿，还没看到正式结果。', '同一份截图被多人转发，独立出处仍可能只有一个。', '下一次读到转述时，看看自己能否分清原话、转述和猜测。', '如果隐藏转发次数和作者头像，哪些依据仍然站得住？'),

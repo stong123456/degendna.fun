@@ -1,7 +1,8 @@
-import { compareRecords, minimumAnswers, sources } from './scoring.js';
+import { compareRecords, financialNote, financialRows, minimumAnswers, sources } from './scoring.js';
 import { humanizeReport } from './report-copy.js';
 import { currentState } from './current-state.js';
 import { resultInsights } from './result-insights.js';
+import { actionCardText } from './report-guidance.js';
 import { recentType } from './recent-type.js';
 
 const bands = ['从不 / 很少', '有时', '经常 / 几乎总是', '未提供频率'];
@@ -11,6 +12,20 @@ function evidenceList(el, evidence) {
   return el('ul', {class: 'answer-evidence'}, evidence.map(item =>
     el('li', {}, [el('span', {}, item.text), el('strong', {}, item.response)])
   ));
+}
+
+function noticeView(el, notice, status) {
+  const rows = notice.type === 'financial' ? financialRows(notice.evidence) : [];
+  return el('aside', {class: 'report-alert'}, [
+    notice.title === status.title ? null : el('h3', {}, notice.title),
+    ...(rows.length ? [
+      ...rows.map(({item,action}) => el('div', {class:'financial-item'}, [
+        el('small', {}, '“' + item.text.replace(/。$/, '') + '” · ' + item.response),
+        el('p', {}, action)
+      ])),
+      el('small', {class:'financial-note'}, financialNote)
+    ] : [notice.text === status.description ? null : el('p', {}, notice.text), evidenceList(el, notice.evidence)])
+  ]);
 }
 
 function domainRow(el, d) {
@@ -73,6 +88,44 @@ function review(el, result, { previous, recordDate }) {
   ]);
 }
 
+// A single private rehearsal, with no timers, storage, data forwarding or score.
+function rehearsal(el, status) {
+  const output = el('p', {class:'rehearsal-response', role:'status'});
+  const {keep, fallback} = status.guidance;
+  const outcomes = [
+    ['做到了', '把这一次做对的步骤留下来。' + (keep ? keep.action : '写下是什么提醒了你，下次把这个提示放回同一个位置。')],
+    ['做了一部分', '保留已经做到的部分，下一次只补一个动作。' + fallback],
+    ['没做到', '先缩小到这一步。' + fallback + ' 把这句话放在最容易忘记它的地方。'],
+    ['没遇到或记不清', '这次留空。下次自然遇到时再回看，不用为完成练习去交易。']
+  ];
+  const choices = outcomes.map(([label,text], i) => el('button', {
+    type:'button', 'aria-pressed':'false', onclick:() => {
+      const clear = choices[i].getAttribute('aria-pressed') === 'true';
+      choices.forEach((btn,j) => btn.setAttribute('aria-pressed',String(!clear && i === j)));
+      output.textContent = clear ? '' : text;
+    }
+  }, label));
+  return el('div',{class:'report-rehearsal'},[
+    el('p',{class:'rehearsal-question'},'回想上一次遇到这种情况，你做到了吗？'),
+    el('div',{class:'rehearsal-choices',role:'group','aria-label':'上一次遇到时，这一步做得怎么样？'},choices),
+    output, el('small',{},'可选，仅在本页试用。再点一次可取消，不保存、不计分。')
+  ]);
+}
+
+function nextFocus(el, g) {
+  const other = g?.secondary;
+  return [
+    g?.keep ? el('article', {class:'retained-practice'}, [
+      el('h3', {}, '值得保留的一步'), el('p', {}, g.keep.answer), el('p', {}, g.keep.action)
+    ]) : null,
+    other ? el('details', {class:'report-fold'}, [
+      el('summary', {}, '第二个重点 · ' + other.title),
+      el('p', {}, other.answer), el('p', {}, other.why),
+      el('p', {}, [el('b',{},'下一步　'), other.action]), el('p', {}, other.check)
+    ]) : null
+  ];
+}
+
 export function reportView(el, raw, options) {
   const result = humanizeReport(raw);
   const status = currentState(result);
@@ -91,7 +144,13 @@ export function reportView(el, raw, options) {
     el('h2', {}, title), ...children
   ]);
   const notices = result.notices;
-  const showFirstStep = ['recurring', 'occasional'].includes(status.kind) && profile.costs.length > 0;
+  const g = status.guidance;
+  const tools = options.tools(status.priorityTool);
+  const specific = g?.mode === 'trading' || g?.mode === 'mental';
+  const showFirstStep = specific || g?.mode === 'maintain';
+  const reminder = actionCardText(status);
+  const leadGroup = result.domains.find(d => d.key === g?.key);
+  const trading = g?.mode === 'trading';
   const remaining = result.totalItems - result.answered - result.skipped;
   const highlight = (d, label) => d ? jump('facet-' + d.key,
     `${label} · ${d.label}　${d.frequent || d.occasional} 项${d.frequent ? '较常出现' : '有时出现'} ↗`) : null;
@@ -114,55 +173,73 @@ export function reportView(el, raw, options) {
     ]),
     perspective(el, recentType(result))
   ]);
-  const actions = section('report-actions', '接下来可以做什么', [
+  const actions = section('report-actions', showFirstStep ? '把这一步用起来' : '接下来可以做什么', [
+    g?.pair ? el('article', {class:'connected-answers'}, [
+      el('h3',{}, '把这两条回答放在一起看'), el('p', {}, g.pair.answer),
+      el('p', {}, g.pair.text), el('small',{},'两条回答分别来自本次自查，不能确定它们发生在同一次交易中。')
+    ]) : null,
     ...status.steps.slice(showFirstStep ? 1 : 0).map(step => el('article', {class: 'state-step'}, [
       el('small', {}, step.when), el('h3', {}, step.title),
-      el('p', {}, step.text)
+      el('p', {}, step.text),
+      trading && step === status.steps[2] ? rehearsal(el,status) : null
     ])),
-    el('details', {class: 'report-fold'}, [
-      el('summary', {}, exercise.matched ? '情境练习 · ' + (profile.costs[0] || profile.strengths[0]).label : '可选的一般练习 · 与个人回答无关'),
+    trading ? el('p', {class:'plan-checkpoint'}, status.checkpoint) : null,
+    reminder ? el('div',{class:'takeaway'}, [
+      el('button',{class:'primary',onclick:()=>options.downloadCard(reminder)},'下载行动卡'),
+      el('small',{},'仅含建议和示例，不含回答。下载的文字文件未加密。')
+    ]) : null,
+    ...nextFocus(el,g),
+    g?.mode === 'general' ? null : el('details', {class: 'report-fold'}, [
+      el('summary', {}, exercise.matched ? '延伸练习 · ' + result.title : '可选的一般练习 · 与个人回答无关'),
       el('p', {}, exercise.exercise), el('p', {}, exercise.example),
       el('p', {}, [el('b', {}, '容易忽略　'), exercise.trap]),
       el('p', {}, exercise.checkpoint), el('p', {}, exercise.question)
     ]),
     el('details', {class: 'report-fold'}, [
       el('summary', {}, result.support.title), el('p', {}, result.support.text),
-      el('p', {}, status.checkpoint), el('p', {}, status.escalation),
+      trading ? null : el('p', {}, status.checkpoint), el('p', {}, status.escalation),
       el('small', {}, result.support.reasons.join(' '))
     ]),
     el('p', {}, '下列工具独立打开，不会带入你的回答。'),
-    el('div', {class: 'care-options'}, options.tools.map(t => action(t.title, () => options.openTool(t.id))))
+    el('div', {class: 'care-options'}, tools.map(t => action(t.title, () => options.openTool(t.id))))
   ]);
   return el('section', {id: 'result', tabindex: '-1', class: 'reflection-report', 'aria-label': '个人自查报告'}, [
-    el('header', {class: 'current-state', 'data-state': status.kind}, [
+    el('header', {class: 'current-state', 'data-state': status.kind, 'data-guidance':g?.mode}, [
       el('div', {class: 'report-meta'}, [
         el('strong', {}, `${result.title} · ${result.scope}`), el('small', {}, recordDate(result.createdAt))
       ]),
+      specific ? el('strong', {class:'guide-label'}, g.limited ? '只看已答项目 · 暂不概括整体情况' :
+        g.rare ? '这项发生较少 · 单独提醒' : trading ? '本次最值得改的一步' : '这次先照顾这一点') : null,
       el('h2', {}, status.title),
-      el('p', {class: 'state-description'}, status.description),
-      ...notices.map(n => el('aside', {class: 'report-alert'}, [
-        n.title === status.title ? null : el('h3', {}, n.title),
-        n.text === status.description ? null : el('p', {}, n.text),
-        evidenceList(el, n.evidence)
-      ])),
+      g?.context ? el('p',{class:'state-description'}, g.context) : null,
+      showFirstStep ? el('div', {class:'guide-source'}, [
+        el('small', {}, '你的回答'), el('p', {}, g.answer),
+        g.why ? el('p',{class:'guide-reason'},g.why) : null
+      ]) : notices.some(n => n.type === 'financial' && n.text === status.description)
+        ? null : el('p', {class: 'state-description'}, status.description),
+      ...notices.map(n => noticeView(el,n,status)),
       showFirstStep ? el('article', {class: 'state-step first-action'}, [
-        el('small', {}, '今天可以试试'), el('p', {}, status.steps[0].text),
-        options.backToTrading && !notices.length && !support
-          ? el('button', {class:'practice-toggle', onclick:options.backToTrading}, '去交易改善选一个练习') : null
+        el('small', {}, trading ? '下次遇到时' : '先做这一步'), el('p', {}, status.steps[0].text),
+        el('div',{class:'guide-links'},[
+          jump('report-actions', trading ? '看示例，试着复盘 ↓' : '查看示例和回看方法 ↓'),
+          trading && !g.limited ? el('button', {class:'practice-toggle', onclick:() => options.practice(result.id === 'trading' ? g.topic : result.id)}, '去交易改善练习') : null
+        ]),
+        trading && !saved && !g.limited ? el('small', {class:'leave-report'}, '离开会清除未保存的回答。可先下载下方的行动卡。') : null
       ]) : null,
       support || notices.length ? action('查看即时安全支持', () => setRoute('safety')) : null,
       el('div', {class: 'answer-stats'}, [
         ['有效回答', `${result.answered}/${result.totalItems}`], ['主动跳过', result.skipped], ['尚未作答', remaining]
       ].map(([label, n]) => el('span', {}, [el('small', {}, label), el('strong', {}, n)]))),
       el('div', {class: 'reading-links', id: 'report-insights', tabindex: '-1'}, [
-        highlight(profile.costs[0], '留意'), highlight(profile.strengths[0], '保留')
+        leadGroup ? jump('facet-' + leadGroup.key, '核对原题 · ' + leadGroup.label + ' ↗') : highlight(profile.costs[0], '留意'),
+        leadGroup?.kind !== 'resource' ? highlight(profile.strengths[0], '保留') : null
       ]),
       !result.answered ? el('p', {}, result.summary) : null,
       ...result.warnings.map(text => el('small', {}, text)),
       el('details', {}, [
         el('summary', {}, '为什么得到这个结果？'),
         ...status.reasons.map(reason => el('p', {}, reason)),
-        notices.length ? null : evidenceList(el, status.evidence),
+        notices.length || specific ? null : evidenceList(el, status.evidence),
         ...status.caveats.map(c => el('p', {}, c)), el('small', {}, status.boundary)
       ]),
       el('div', {class: 'report-meta'}, [
@@ -175,11 +252,12 @@ export function reportView(el, raw, options) {
       jump('report-actions', '行动建议'), jump('report-evidence', '回答依据'),
       jump('report-review', '前后对照'), jump('report-files', '保存与导出')
     ]),
-    ...(support || notices.length ? [actions, evidence] : [evidence, actions]),
+    actions, evidence,
     review(el, result, options),
     el('details', {class: 'report-fold report-method'}, [
       el('summary', {}, '解读规则、版本与参考资料'),
       el('p', {}, '每组至少回答 3 题且覆盖 75% 才概括。优先展示较常出现的困扰。至少两项且不少于一半有效回答为“经常”或“几乎总是”时才突出一项资源。生活影响和单独安全提示可独立于频率触发。'),
+      el('p', {}, '单条交易回答可触发针对该行为的提醒。优先看生活影响和资金提示，再看风险边界、发生频率和已采取的动作。两项都至少选了“有时”且所在组回答充分时，才会结合两条交易回答提出建议。示例为虚构场景，练习不提供买卖信号。'),
       el('p', {}, profile.boundary),
       el('ul', {}, result.limitations.map(text => el('li', {}, text))),
       el('small', {}, `题库 ${result.version} · 当前解读 ${profile.version} · ${status.ruleVersion}`),
