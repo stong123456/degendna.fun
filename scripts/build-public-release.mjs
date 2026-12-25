@@ -31,7 +31,7 @@ if(namespace){
  const original=join(target,'mental-lab'),versioned=join(target,`mental-lab-${namespace}`);
  await cp(original,versioned,{recursive:true});await rm(original,{recursive:true});await mkdir(original);await cp(versioned,join(original,namespace),{recursive:true});await rm(versioned,{recursive:true});
  const index=join(target,'index.html');await writeFile(index,(await readFile(index,'utf8')).replaceAll('/mental-lab/',`/mental-lab/${namespace}/`));
- const version=join(original,namespace,'src/version.js');await writeFile(version,(await readFile(version,'utf8')).replaceAll('/release/manifest.json',`/${releaseDirectory}/manifest.json`).replaceAll('/release/deployment.json',`/${releaseDirectory}/deployment.json`).replace('mental-lab\\/vendor\\/lucide-LICENSE','mental-lab\\/(?:'+namespace+'\\/)?vendor\\/lucide-LICENSE'));
+ const version=join(original,namespace,'src/version.js');await writeFile(version,(await readFile(version,'utf8')).replaceAll('/release/manifest.json',`/${releaseDirectory}/manifest.json`).replaceAll('/release/deployment.json',`/${releaseDirectory}/deployment.json`));
 }
 async function walk(dir){let rows=[];for(const e of (await readdir(dir,{withFileTypes:true})).sort((a,b)=>a.name.localeCompare(b.name))){const p=join(dir,e.name);if(e.isDirectory())rows.push(...await walk(p));else if(e.isFile())rows.push(p);}return rows;}
 const paths=[join(target,'index.html'),join(target,'favicon.ico'),...await walk(join(target,'mental-lab'))];

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { isCurrentRecord } from '../../../public/mental-lab/src/scoring.js';
+import { chronologicalRecords, isCurrentRecord } from '../../../public/mental-lab/src/scoring.js';
 import { recentType } from '../../../public/mental-lab/src/recent-type.js';
 import { humanizeReport } from '../../../public/mental-lab/src/report-copy.js';
 import { mentalLink } from './mental-theme.js';
@@ -11,8 +11,9 @@ export default function RecentReportWorkspace({ theme }) {
   const [message, setMessage] = useState('主动点击后，只读取当前浏览器里最近的一份新版自查，不会发送给模型。');
   function load() {
     try {
-      const rows = JSON.parse(localStorage.getItem('degendna-mental-lab-records') || '[]');
-      const latest = Array.isArray(rows) ? rows.find(isCurrentRecord) : null;
+      const rows = JSON.parse(localStorage.getItem('degendna-mental-lab-records') ?? '[]');
+      if (!Array.isArray(rows) || rows.length > 100) throw Error('无法读取本地记录');
+      const latest = chronologicalRecords(rows).find(isCurrentRecord);
       setReport(latest ? humanizeReport(latest) : null);
       setMessage(latest ? '已读取本机记录，没有发给模型。' : '这里还没有保存过新版自查。你可以先去自测库，愿意时再选择本地保存。');
     } catch { setReport(null); setMessage('暂时无法读取本机记录，你仍可以直接去做自查。'); }

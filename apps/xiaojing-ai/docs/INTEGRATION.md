@@ -1,58 +1,14 @@
-# DegenDNA 接入契约草案
+# 小镜与主站的接入方式
 
-## 原则
+主站通过 `/xiaojing/?theme=garden` 打开小镜，主题另外支持 `prism` 和 `night`。返回链接使用 `/?page=library` 等主站路由。入口不附带自查答案、报告、邮箱或钱包信息。
 
-1. 小镜 AI 保持独立域和独立数据边界，接入阶段优先采用深链与短期签名令牌。
-2. 心理自测原始答案、敏感分数、危机信息不离开用户设备，不绑定钱包地址。
-3. 交易人格结果只能在用户主动确认后传递；默认仅传类型、代码、六维结果和生成时间，不传 48 题原始答案。
-4. 钱包公开链上数据属于另一条授权链路，不能因为用户导入交易人格结果而自动关联。
+## 本地读取
 
-## 建议深链
+小镜和正式站处于同一来源，能访问同一浏览器的本地存储。用户在“自查解读”点击“读取我保存的新版自查”后，[RecentReportWorkspace](../src/RecentReportWorkspace.jsx) 会读取本机报告，按生成时间排序并选择最近一份兼容报告。仅在页面内生成解读，不自动把报告加入对话或发送给模型。独立 DeWEB 网关与主站的本机记录互不共享。
 
-```text
-https://companion.degendna.fun/?source=degendna&entry=persona
-https://companion.degendna.fun/?source=degendna&entry=mental-checkin
-```
+## 对话服务
 
-## 交易人格导入数据
-
-```json
-{
-  "schema": "degendna.persona.v1",
-  "type": "FOMO 短跑手",
-  "code": "SNEAQF",
-  "dimensions": {
-    "机会敏感度": 72,
-    "决策果断性": 58,
-    "资金管理力": -18,
-    "风险承受力": 64,
-    "耐心与纪律": 31,
-    "情绪稳定性": 76
-  },
-  "generatedAt": "2026-07-14T00:00:00.000Z"
-}
-```
-
-## 心理自测联动
-
-心理自测中心只返回用户主动选择的非敏感摘要，例如：
-
-```json
-{
-  "schema": "degendna.mental-summary.v1",
-  "userConsent": true,
-  "focus": ["睡眠", "交易冲动"],
-  "preferredAction": "今晚减少看盘",
-  "expiresAt": "2026-07-15T00:00:00.000Z"
-}
-```
-
-禁止传递：原始题目答案、自伤题答案、危机状态、可识别身份、钱包地址和可反推量表分数的数据。
-
-## 后续接口
-
-- `POST /api/integrations/degendna/persona-token`：DegenDNA 创建一次性短期令牌。
-- `POST /api/integrations/degendna/import`：小镜 AI 消费令牌并导入最小化结果。
-- `POST /api/integrations/degendna/revoke`：用户主动撤销已导入上下文。
-- 令牌有效期建议不超过 10 分钟，单次使用，服务端只保存散列和过期时间。
-
+- `GET /xiaojing/api/health` 用于查看服务状态。
+- `POST /xiaojing/api/chat` 接收用户主动提交的对话及模型配置，由[主站代理](../../../xiaojing-api.mjs)转发。不要在日志、截图或示例中放入密钥和私人对话。
+- 模型配置默认保存在当前浏览器会话，主动选择记住后保存在本机。公用设备请勿记住密钥。
+- 主站隐私中心管理报告、草稿、心情和 Reset 四类数据。小镜自己的记录与模型设置需在小镜内管理。

@@ -4,7 +4,7 @@
 
 ## 当前能力
 
-- 情绪快照、冲动刹车、交易复盘、人格解读和本机私密记录。
+- 情绪快照、冲动刹车、交易复盘、本机自查解读和本机私密记录。
 - 自伤、自杀、伤害他人或即时危险表达的本地优先安全拦截。
 - BYOK 多模型接入：OpenAI、Anthropic、Gemini、DeepSeek、通义千问、Kimi，以及自定义兼容接口。
 - API Key 默认仅保存在本次浏览器会话；用户可主动选择记住在当前设备。
@@ -12,18 +12,16 @@
 
 ## 本地运行
 
-```powershell
-npm install
+在仓库根目录运行以下命令，使用主站提供的共享资源和接口。
+
+```sh
+npm ci
+npm ci --prefix apps/xiaojing-ai
+npm run build:xiaojing
 npm run dev
 ```
 
-开发地址：`http://127.0.0.1:8790/`
-
-生成 DegenDNA 内嵌版本：
-
-```powershell
-npm run build
-```
+打开 [本地小镜](http://127.0.0.1:8787/xiaojing/)。修改源码后重新构建小镜。单独运行 Vite 仅用于开发调试，端口以终端输出为准。
 
 随后由 DegenDNA 主服务通过 `/xiaojing/` 提供页面，并通过 `/xiaojing/api/chat` 转发模型请求。
 
@@ -33,6 +31,6 @@ npm run build
 
 心理健康信息、危机信息和私密复盘不进入排行榜、不生成 NFT、不默认分享，也不与钱包地址绑定。
 
-## DegenDNA 接入方向
+## 同域接入
 
 参见 [docs/INTEGRATION.md](docs/INTEGRATION.md)。

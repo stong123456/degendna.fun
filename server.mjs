@@ -1,16 +1,18 @@
+import { serveStatic } from './static-files.mjs';
 import { createAccountApi } from './account-api.mjs';
 import { createDewebGateway } from './deweb-gateway.mjs';
 import { createServer } from "node:http";
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { readFile, stat, writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { extname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { handleXiaojingApi } from "./xiaojing-api.mjs";
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
 const publicDir = resolve(__dirname, "public");
+const webRelease = JSON.parse(readFileSync(join(publicDir, "release/manifest.json"), "utf8"));
 const port = Number(process.env.PORT || 8787);
 const host = process.env.HOST || (process.env.NODE_ENV === "production" ? "0.0.0.0" : "127.0.0.1");
 
@@ -4246,7 +4248,8 @@ async function handleApi(req, res, pathname, searchParams) {
     return json(res, 200, {
       ok: true,
       service: "onchain-mirror",
-      frontend: "account-link-20261016-v3",
+      frontend: webRelease.releaseId,
+      interpretationVersion: webRelease.interpretationVersion,
       reportVersion: REPORT_VERSION,
       leaderboard: await leaderboardStorageStatus(),
       cache: {
@@ -4401,54 +4404,6 @@ async function handleApi(req, res, pathname, searchParams) {
   return json(res, 404, { error: "Not found" });
 }
 
-const MIME = {
-  ".html": "text/html; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".ico": "image/x-icon",
-  ".png": "image/png",
-  ".svg": "image/svg+xml"
-};
-
-async function serveStatic(req, res, pathname) {
-  const safePath = pathname === "/"
-    ? "/index.html"
-    : pathname === "/xiaojing"
-      ? "/xiaojing/index.html"
-      : pathname.endsWith("/")
-        ? `${pathname}index.html`
-        : pathname;
-  const target = resolve(join(publicDir, safePath));
-  if (!target.startsWith(publicDir)) {
-    res.writeHead(403);
-    res.end("Forbidden");
-    return;
-  }
-
-  try {
-    const fileStat = await stat(target);
-    if (!fileStat.isFile()) throw new Error("not a file");
-    const body = await readFile(target);
-    const ext = extname(target);
-    const cacheControl = (target.endsWith("index.html") || target.endsWith("callback.html")) || ext === ".css" || ext === ".js"
-      ? "no-store"
-      : "public, max-age=3600";
-    res.writeHead(200, {
-      "content-type": MIME[ext] || "application/octet-stream",
-      "cache-control": cacheControl
-    });
-    res.end(body);
-  } catch {
-    const body = await readFile(join(publicDir, "index.html"));
-    res.writeHead(200, {
-      "content-type": MIME[".html"],
-      "cache-control": "no-store"
-    });
-    res.end(body);
-  }
-}
-
 const accountApi = createAccountApi();
 const dewebGateway = createDewebGateway();
 if (process.env.DEWEB_GATEWAY_HOST) dewebGateway.warm();
@@ -4464,10 +4419,10 @@ const server = createServer(async (req, res) => {
     await handleApi(req, res, url.pathname, url.searchParams);
     return;
   }
-  await serveStatic(req, res, url.pathname);
+  await serveStatic(req, res, url);
 });
 
 server.listen(port, host, () => {
   const shownHost = host === "0.0.0.0" ? "127.0.0.1" : host;
-  console.log(`链上照妖镜 running at http://${shownHost}:${port}`);
+  console.log(`DegenDNA running at http://${shownHost}:${port}`);
 });

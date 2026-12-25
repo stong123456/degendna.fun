@@ -2,6 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {assessmentMap} from '../public/mental-lab/src/assessments.js';
 import {scoreAssessment,buildCompositeProfile,previousComparableRecord,chronologicalRecords,compareRecords} from '../public/mental-lab/src/scoring.js';
+import { journalHistory } from '../public/mental-lab/src/storage.js';
+import { saveReset } from '../public/mental-lab/src/reset.js';
+import { saveMoodRecord } from '../public/mental-lab/src/care-tools.js';
+
 const report=(id,date,value=3)=>({...scoreAssessment(assessmentMap[id],Object.fromEntries(assessmentMap[id].items.map(i=>[i.id,value]))),createdAt:date});
 test('restoring records out of order still selects the latest module report without changing stored order',()=>{
  const old=report('fomo','2026-09-01T12:00:00Z',0),latest=report('fomo','2026-10-14T12:00:00Z'),other=report('sleep','2026-10-13T12:00:00Z');
@@ -24,4 +28,35 @@ test('partial same-item comparisons retain only interpretable matching domains a
  assert.ok(compareRecords(current,partial).length>0);
  assert.equal(previousComparableRecord(current,[{...current,createdAt:'invalid'},partial]),partial);
  assert.equal(chronologicalRecords([partial,{createdAt:'invalid'}])[0],partial);
+});
+
+test('a journal write never replaces damaged data or an inaccessible history', () => {
+  const base = {version:1, id:'new', at:'2026-10-21T00:00:00Z'};
+  for (const [save, row] of [
+    [saveReset, {...base, tool:'pause', values:['text','','','']}],
+    [saveMoodRecord, {...base, mood:'平静', note:'text'}]
+  ]) {
+    const old = {...row, id:'old'};
+    for (const raw of ['', 'broken', 'null', '{}', JSON.stringify([old,null]), JSON.stringify([old,old])]) {
+      let writes=0;
+      assert.throws(()=>save(row, {getItem:()=>raw, setItem:()=>writes++}));
+      assert.equal(writes,0);
+    }
+    assert.throws(()=>save(row, {getItem(){throw Error('denied');}}), /denied/);
+  }
+});
+
+test('deletion re-reads current journal data and only removes the selected row', () => {
+  const journal = journalHistory('test', row => !!row?.id);
+  const older = {id:'old',at:'2026-10-20'}, newer = {id:'new',at:'2026-10-21'};
+  let raw=JSON.stringify([older]);
+  const storage={getItem:()=>raw, setItem:(_,value)=>{raw=value;}};
+  assert.deepEqual(journal.read(storage).rows,[older]);
+  raw=JSON.stringify([older,newer]);
+  assert.deepEqual(journal.read(storage).rows,[newer,older]);
+  journal.remove('old',storage);
+  assert.deepEqual(JSON.parse(raw),[newer]);
+  raw='broken';
+  assert.throws(()=>journal.remove('new',storage));
+  assert.equal(raw,'broken');
 });

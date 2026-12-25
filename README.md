@@ -1,158 +1,55 @@
-# 链上照妖镜 / Onchain Mirror
+# DegenDNA
 
-当前首页提供 **DegenDNA Play / Mental Lab / Reset** 三条产品入口。Mental Lab 共 18 套成人原创自查、353 道观察题；新增 FOMO、亏损反应、看盘边界、决策执行四套交易专题。Play 为独立的 8 题娱乐小游戏，Reset 提供 7 个本机记录工具及最近 7 天回看。
+DegenDNA 面向成年交易者和 Web3 创作者，提供交易风格小游戏、18 套原创自查和 7 个日常复盘工具。无需登录，自查在浏览器内完成，不提供诊断或投资建议。
 
-自查默认不保存，草稿与报告需要主动保存。隐私中心可下载 AES-GCM 加密备份、校验恢复和清除四类本机私密数据。娱乐分享卡与心理自查隔离，不自动向 AI 提交答案。
+[打开网站](https://degendna.fun/) · [交易心理](https://degendna.fun/?page=trading) · [隐私与备份](https://degendna.fun/?page=privacy) · [安全支持](https://degendna.fun/?page=safety)
 
-这不是诊断工具，原创题库与类型尚未经临床或信效度验证。专业审阅、用户访谈和试测状态见 [实施与验收](docs/product-lines/IMPLEMENTATION.md)，完整产品约定见 [产品规范](docs/product-lines/PRODUCT.md)，新增原题见 [内容审阅](docs/product-lines/QUESTION_BANK.md)。历史题库审阅仍保留在 `docs/scene-question-bank-20260926.md`。
+## 从哪里开始
 
-运行：`npm run dev`，访问 `http://127.0.0.1:8787/`。Node 20+，核心自查无需额外依赖。
+| 想做什么 | 入口 | 你会得到什么 |
+| --- | --- | --- |
+| 轻松玩一轮 | [Play](https://degendna.fun/?page=play) | 8 个想象情境，一张可预览、下载的娱乐风格卡 |
+| 看看最近的状态 | [Mental Lab](https://degendna.fun/?page=library) | 18 套成人原创自查，共 353 道观察题。可跳题，结果分别说明困扰、资源、依据和下一步 |
+| 给自己一点缓冲 | [Reset](https://degendna.fun/?page=reset) | 下单前暂停、亏损复盘、睡前收尾等 7 个工具，以及最近 7 天的使用回顾 |
 
-验证：`npm test`、`npm run audit:product`；构建小镜：`npm run build:xiaojing`。浏览器验收步骤见 `docs/product-lines/AUDIT.md`。源码级审计不等于真人体验研究或渗透测试。
+比如，看到别人晒收益就想临时改计划，可以从 [FOMO 与比较压力](https://degendna.fun/?page=trading) 开始，再用[下单前暂停卡](https://degendna.fun/?page=reset&tool=pause)写下原计划和现在的想法。两步可以单独使用，自查答案不会自动填入工具。
 
-以下是保留的链上报告与服务端功能说明。
+题目和解读仍在试行。独立专业审阅、认知访谈和信效度研究尚未完成。详见[方法说明](https://degendna.fun/?page=method)和[研究计划](docs/product-lines/ROADMAP.md)。
 
-输入一个 EVM 钱包地址，生成一份能晒、能比、能自嘲的链上人格报告。
+## 数据留在哪里
 
-第一版直接读取公开链上数据，不连接钱包、不签名、不碰私钥。服务端会聚合 Ethereum、Base、Arbitrum、Optimism、Polygon 的 Blockscout v2 数据；BNB Chain 默认使用公开 RPC 获取基础余额和 nonce，如配置 `BSCSCAN_API_KEY` 或 `ETHERSCAN_API_KEY` 会增强交易历史。
+- **本机记录**。草稿、报告、心情和 Reset 记录都需主动保存。浏览器内的记录未加密，清除网站数据或更换设备可能导致丢失。可导出加密备份，恢复会在确认后整体替换这四类数据。
+- **可选账号**。邮箱链接用于登录和管理个人资料。登录不会同步或恢复自查记录，注销也不会清除本机记录。
+- **小镜 AI**。[小镜](https://degendna.fun/xiaojing/)仅在你点击读取后展示最近的自查报告。读取本身不会发送给模型。主动提交的对话会按所选模型配置处理，详见[接入说明](apps/xiaojing-ai/docs/INTEGRATION.md)。
+- **公开内容**。Play 卡片、钱包报告、排行榜和 NFT 不使用心理自查结果。公开版本只包含程序、题库、说明与工具。
 
-## Run
+## 本地开发
 
-```bash
-cd onchain-mirror
+建议使用 Node.js 22.12+ 和 npm。主服务启动时会加载 `ethers`，本地体验三个核心入口无需配置账号、钱包或模型密钥。
+
+```sh
+git clone https://github.com/stong123456/degendna.fun.git
+cd degendna.fun
+npm ci
 npm run dev
 ```
 
-Open:
+打开 [本地首页](http://127.0.0.1:8787/) 或 [健康检查](http://127.0.0.1:8787/api/health)。服务读取进程环境变量。需要本地配置时，参考 [.env.example](.env.example)，使用 `node --env-file=.env server.mjs` 启动，勿提交密钥。
 
-```text
-http://127.0.0.1:8787
-```
+| 修改范围 | 源码与验证 |
+| --- | --- |
+| 主站、题库、报告和工具 | [public/mental-lab/src](public/mental-lab/src) 使用原生 ES 模块。修改首页、图标或公开核心后运行 `npm run build:release`，一并提交更新的网页清单 |
+| 小镜 AI | [apps/xiaojing-ai](apps/xiaojing-ai) 是 React 源码。先运行 `npm ci --prefix apps/xiaojing-ai`，再运行 `npm run build:xiaojing`，提交 `public/xiaojing/` 产物 |
+| 服务端 | [server.mjs](server.mjs) 负责路由及历史钱包 API。[账号](account-api.mjs)、[模型代理](xiaojing-api.mjs)、[静态文件](static-files.mjs)和[独立网关](deweb-gateway.mjs)分别维护 |
+| 提交前 | `npm run check` 运行 Node 测试和产品检查。界面改动还需按[验收流程](docs/product-lines/AUDIT.md)检查三种主题、桌面和手机 |
 
-小镜 AI 已作为同域应用接入 `/xiaojing/`。可维护源码位于 `apps/xiaojing-ai`；更新其静态构建时运行：
+## 网页版本与 DeWEB 快照
 
-```bash
-npm install --prefix apps/xiaojing-ai
-npm run build:xiaojing
-```
+[版本页](https://degendna.fun/?page=version)可以逐个核对[当前网页文件](https://degendna.fun/release/manifest.json)，另列 X Layer 上的[固定发布记录](public/release/published-deweb.json)。两种构建有独立的版本标识。文件一致性无法证明题库有效，也无法保证网关实时可用。
 
-## API
+- **正式站**使用 [Fly.io 配置](fly.toml)和 [Dockerfile](Dockerfile)。发布前核对清单、环境配置及回滚目标，发布后复查 `/api/health` 和实际文件。
+- **DeWEB** 使用 `npm run build:deweb` 在 `dist/deweb/` 生成静态包。构建不会发送交易。名称未激活或核验失败时，独立网关返回 503。可查看[网关状态](https://degendna-fun-web.fly.dev/.tape/status)和[发布记录与维护方法](docs/accelerator/README.md)。
 
-```text
-GET /api/analyze?address=0x...
-GET /api/compare?addressA=0x...&addressB=0x...
-GET /api/leaderboard
-POST /api/leaderboard
-GET /api/x-profile?username=@Stone141319
-GET /api/health
-GET /xiaojing/api/health
-POST /xiaojing/api/chat
-```
+## 维护资料
 
-## Supabase Leaderboard
-
-The app can run without Supabase. In that mode the public leaderboard is stored in a temporary server file and may reset after deploys.
-
-To make the leaderboard persistent:
-
-1. Open Supabase SQL Editor.
-2. Run [supabase/leaderboard.sql](./supabase/leaderboard.sql).
-3. In Railway service variables, add:
-
-```text
-SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
-SUPABASE_SERVICE_ROLE_KEY=YOUR_SERVICE_ROLE_KEY
-SUPABASE_LEADERBOARD_TABLE=onchain_leaderboard
-```
-
-Use the `service_role` key only in Railway server variables. Do not expose it in browser code.
-
-## Sepolia Medical Record NFT
-
-The NFT flow is platform-minted for user safety:
-
-- Users do not connect wallets.
-- Users do not sign messages.
-- Users do not approve tokens.
-- Users only enter a receiving EVM address.
-- The backend minter wallet pays Sepolia gas and calls the contract.
-
-Contract rules are intentionally strict:
-
-- Max supply is hard-coded at `9999`.
-- No public mint function exists.
-- Only `MINTER_ROLE` can mint.
-- One report hash can mint once.
-- One receiving wallet can receive only one NFT.
-- Rarity supply caps are hard-coded: `4500 / 2500 / 1500 / 800 / 400 / 249 / 50`.
-
-Current Sepolia deployment:
-
-```text
-DegenDnaMedicalRecord=0xC1170814C0e8826B947F263eFFCaD2668fAF969e
-```
-
-Before enabling claims:
-
-1. Run [supabase/nft_claims.sql](./supabase/nft_claims.sql) in Supabase SQL Editor.
-2. Send Sepolia ETH to the local deployer/minter address.
-3. Compile and deploy:
-
-```bash
-npm run compile:contracts
-npm run deploy:sepolia
-```
-
-4. Add the deployed contract address and minter private key to Railway variables:
-
-```text
-SUPABASE_NFT_CLAIMS_TABLE=nft_claims
-SEPOLIA_RPC_URL=https://ethereum-sepolia-rpc.publicnode.com
-SEPOLIA_MINTER_PRIVATE_KEY=...
-SEPOLIA_NFT_CONTRACT_ADDRESS=...
-NFT_CLAIM_ENABLED=true
-```
-
-Keep `NFT_CLAIM_ENABLED=false` until the contract is deployed and the Supabase table exists.
-
-NFT artwork uses seven rarity-specific cyber clinic templates in `public/nft-templates/`. The server overlays dynamic report text onto those templates for metadata images, while the browser reuses the same templates for share-card screenshots.
-
-## Mental Health Self-Check
-
-The `/` app includes a separate "心理健康自测中心" view. It is intentionally not connected to wallet reports, rankings, NFT claims, or social sharing. Answers are scored in the browser; optional saved records stay in local browser storage only.
-
-## Deploy Notes
-
-- This is a zero-dependency Node app, so it can run on a VPS, Render, Railway, Fly.io, or any Node-capable container host.
-- Production host: Fly.io app `degendna-fun-web`, configured by `Dockerfile`, `.dockerignore`, and `fly.toml` in this repository.
-- Deploy from the repository root with `flyctl deploy --remote-only --ha=false`.
-- The Fly configuration sets `NODE_ENV=production`, `PORT=8080`, `PUBLIC_SITE_URL=https://degendna.fun`, and `PUBLIC_SITE_HOST=degendna.fun`.
-- The Machine uses a shared CPU, 256 MB RAM, and suspend-on-idle with automatic wake-up to keep low-traffic hosting costs down.
-- Health checks use `GET /api/health`.
-- Apex DNS for the current Fly app:
-  - `A degendna.fun 66.241.124.201`
-  - `AAAA degendna.fun 2a09:8280:1::184:faa7:0`
-- Add the same A/AAAA targets for `www.degendna.fun` if the `www` hostname should be supported.
-- Optional integrations remain server-side secrets and must never be committed:
-  - `SUPABASE_URL`
-  - `SUPABASE_SERVICE_ROLE_KEY`
-  - `SUPABASE_LEADERBOARD_TABLE=onchain_leaderboard`
-  - `X_BEARER_TOKEN`
-  - `SEPOLIA_MINTER_PRIVATE_KEY`
-  - `SEPOLIA_NFT_CONTRACT_ADDRESS`
-  - `NFT_CLAIM_ENABLED=true`
-- `railway.json` and `render.yaml` are retained only as legacy/fallback deployment manifests.
-- For Vercel/Next.js, move `analyzeWallet` logic from `server.mjs` into a serverless route first. Deploying this exact Node server directly to Vercel is not the best first path.
-- Point your domain to the deployment and set:
-  - `PUBLIC_SITE_URL=https://degendna.fun`
-  - `PUBLIC_SITE_HOST=degendna.fun`
-- Add `ETHERSCAN_API_KEY` or `BSCSCAN_API_KEY` to improve BNB Chain coverage.
-- Add `X_BEARER_TOKEN` to resolve real X display names and profile images for cards and leaderboards. Aliases `X_API_BEARER_TOKEN` and `TWITTER_BEARER_TOKEN` are also supported. Without a token, the app falls back to the entered `@username` and public avatar lookup.
-
-## Data Sources
-
-- Blockscout v2 REST API for EVM chains with public Blockscout instances.
-- Public BNB Chain RPC for native balance and nonce when no BscScan/Etherscan key is configured.
-- Optional X API v2 user lookup when `X_BEARER_TOKEN` or its aliases are configured.
-
-The report text is rule-generated from real sampled data. It is designed for social sharing and behavior hints, not financial advice.
+[产品约定](docs/product-lines/PRODUCT.md) · [交易专题原题](docs/product-lines/QUESTION_BANK.md) · [解读审阅](docs/product-lines/RESULT-AUDIT.md) · [历史部署](docs/product-lines/DEPLOYMENT.md) · [钱包 API 与测试网合约](docs/wallet-services.md)

@@ -87,9 +87,9 @@ function el(tag, attrs = {}, children = []) {
 function getRawRecords() {
   state.recordsError = "";
   try {
-    const rows=JSON.parse(localStore.getItem(storageKey)||'[]');
-    if(!Array.isArray(rows))throw Error('Invalid records');
-    return rows.slice(0,100);
+    const rows=JSON.parse(localStore.getItem(storageKey) ?? '[]');
+    if (!Array.isArray(rows) || rows.length > 100 || rows.some(row => !row || typeof row.title !== 'string')) throw Error('Invalid records');
+    return chronologicalRecords(rows);
   } catch {
     state.recordsError = "暂时无法读取本地记录，可能是浏览器限制或数据损坏。这不表示记录为空；请先检查浏览器权限或保留原始备份，不要急着清除数据。";
     return [];
@@ -99,10 +99,10 @@ function getRawRecords() {
 function getRecords() {
   try {
     const records = getRawRecords();
-    return Array.isArray(records) ? chronologicalRecords(records.slice(0,100).filter(record=>record&&typeof record.title==='string').map(record=>{
+    return records.map(record=>{
       try {return validateBackup({format:'degendna-private-backup',version:1,values:{[REPORT_KEY]:[record]}})[REPORT_KEY][0];}
       catch {return {id:typeof record.id==='string'?record.id:'unknown',title:record.title,createdAt:typeof record.createdAt==='string'?record.createdAt:'',legacy:true};}
-    })) : [];
+    });
   } catch {
     return [];
   }
@@ -279,15 +279,15 @@ function homeView() {
       el("div", {}, [
         el("span", { class: "eyebrow" }, "SELF REFLECTION"),
         el("h2", {}, "今天，想先了解哪一面？"),
-        el("p", {}, "从一个小问题开始，慢慢看见最近的自己。")
+        el("p", {}, "无需登录。选一个入口，或从最近遇到的事开始。")
       ]),
       el("span", { class: "section-count" }, "01 / EXPLORE")
     ]),
     el('section', {class:'product-lines', 'aria-label':'选择产品入口'}, [
-      ['play','PLAY','认识我的交易风格','8 个想象情境 · 娱乐结果可预览后下载'],
-      ['library','MENTAL LAB','看看最近的自己','私密原创自查 · 不公开 · 不绑定钱包'],
-      ['reset','RESET','给自己一点缓冲','记录、暂停、温和复盘 · 不计算健康总分']
-    ].map(([route,name,title,copy])=>el('button',{class:'product-line',onclick:()=>setRoute(route)},[el('small',{},name),el('h3',{},title),el('p',{},copy)]))),
+      ['play','PLAY','认识我的交易风格','8 个趣味情境 · 可下载风格卡'],
+      ['library','MENTAL LAB','看看最近的自己','18 套成人原创自查 · 默认不保存'],
+      ['reset','RESET','给自己一点缓冲','7 个工具 · 暂停、复盘和睡前收尾']
+    ].map(([route,name,title,copy])=>el('button',{class:'product-line',onclick:()=>setRoute(route)},[el('small',{},name),icon('arrow-up-right'),el('h3',{},title),el('p',{},copy)]))),
     draftBanner(),
     el('section',{class:'care-card'},[el('h3',{},'从最近的一件事开始'),el('div',{class:'journey-grid'},topicJourneys.map(j=>el('button',{class:'secondary',onclick:()=>selectAssessment(j.id,'assessment')},j.label)))]),
     el("section", { class: "module-showcase" }, modules.map((module) => moduleTile(module, module.id === active.id))),
@@ -325,7 +325,7 @@ function moduleTile(module, active = false) {
 }
 
 function moduleSymbol(id) {
-  return ({ trading: "chart-no-axes-combined", stress: "sprout", mood: "smile", sleep: "moon", quick: "scan-heart", anxiety: "wind", recovery: "battery-charging", support: "hand-heart", safety: "heart-handshake" })[id] || "activity";
+  return ({ fomo: "users", loss: "life-buoy", marketbound: "clock-3", execution: "list-checks", trading: "chart-no-axes-combined", stress: "sprout", mood: "smile", sleep: "moon", quick: "scan-heart", anxiety: "wind", recovery: "battery-charging", support: "hand-heart", safety: "heart-handshake" })[id] || "activity";
 }
 
 function shortTitle(title) {
@@ -763,7 +763,7 @@ function methodView() {
       infoBlock("原创题库", "题目围绕情绪、焦虑、压力、睡眠、恢复力、社交支持、交易心理和安全信号自研，不复制标准量表原题。"),
       infoBlock("描述性多维报告", "不设健康总分或临床轻中重阈值。困扰与资源分开，解释能追溯到具体回答；生活影响、时间和变化独立呈现。内容组尚不是已验证的心理学分量表。"),
       infoBlock("安全优先", "任何频率的自伤想法都先提供支持，不预测危险高低。资金伤害和日间困倦单独提示，不能据此推断自伤。"),
-      infoBlock("隐私默认", "MVP 所有计算都在浏览器内完成。本地保存由用户手动选择，可一键清除。")
+      infoBlock("隐私默认", "自查在浏览器内完成。草稿和报告由你主动保存，登录账号不会同步它们。可在“隐私与备份”中加密导出，或确认后清除本机记录。")
     ]),
     el("section", { class: "split-section" }, [
       el("div", {}, [

@@ -238,7 +238,6 @@ SEPOLIA_RPC_URL=
 SEPOLIA_MINTER_PRIVATE_KEY=
 SEPOLIA_NFT_CONTRACT_ADDRESS=
 NFT_CLAIM_ENABLED=true
-NFT_MAX_SUPPLY=9999
 ```
 
 Never expose the private key in browser code, GitHub, or screenshots.

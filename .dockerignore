@@ -17,3 +17,12 @@ server.out.log
 server.err.log
 
 .secrets
+
+# The Node runtime serves the committed browser builds under public/.
+apps
+docs
+contracts
+tests
+supabase
+*.md
+.github
