@@ -131,12 +131,25 @@ export function plainFacet(moduleId,domain){
  const resource=domain.kind==='resource',active=domain.frequent+domain.occasional;
  const grounded=domain.interpretable&&domain.frequent>=2&&domain.frequent/domain.answered>=.5;
  const tentative=domain.interpretable&&!grounded&&active>=2&&active/domain.answered>=.5;
+ const selected = domain.evidence.filter(e => e.value >= 2);
  let reading;
- if(!domain.interpretable)reading='这一部分你还没有说够多，我还不能概括你在经历什么。你可以继续回答，也可以把不想说的地方留给自己。';
- else if(grounded)reading=copy.journey;
- else if(tentative)reading=`有些时刻可能像下面这样；如果不贴近，就以你的经历为准。${copy.journey}`;
- else if(active)reading=resource?'这些做法里，你有时也找得到一点帮助。先认出真正帮过你的一件，不必因为做得不多就否定自己。':'你选中的一些时刻值得照顾，但还不足以把下面整个过程都说成是你的。先看最在意的那一次，而不是给自己贴一个标签。';
- else reading=resource?'这些支持或做法最近出现得不多，也可能暂时没有需要或现实条件不允许。这里不能说你没有能力。':'这一部分最近似乎不太打扰你。它没有告诉我们你的全部生活，也不需要为了得到建议而找出一个问题。';
+ if (!domain.interpretable) {
+   reading = domain.answered
+     ? `这一组有 ${domain.answered}/${domain.total} 项频率回答，暂不概括。可以核对单题，也可以保留空白。`
+     : '这一组没有提供发生频率，暂时无法描述这方面的情况。';
+ } else if (grounded) {
+   reading = copy.journey;
+ } else if (tentative) {
+   reading = `有几项体验至少有时出现。下面是一种可能的理解，请对照自己的经历判断是否贴近。${copy.journey}`;
+ } else if (active) {
+   const example = selected.reduce((a,b) => b.value > a.value ? b : a);
+   reading = `在“${domain.label}”中，你对“${example.text.replace(/。$/, '')}”选择了“${example.response}”。` +
+     (resource ? '可以想想这件事在什么情况下帮过你。' : '这条回答值得单独留意，不能代表整个方面。');
+ } else {
+   reading = resource
+     ? '已答的做法都很少出现。有时是没有需要，有时是缺少机会，这些回答无法判断你的能力。'
+     : '这一组已答的条目都选了“从不”或“很少”。即使发生得少，你仍可以单独说明那一次的影响。';
+ }
  const title=grounded?copy.title:tentative?`有些时候：${copy.title}`:!domain.interpretable?`${domain.label}：这里先留一点空白`:active?`${domain.label}：从你提到的一次说起`:`${domain.label}：这次先不下结论`;
  return {...copy,title,reading,grounded,tentative,care:domain.interpretable&&active?copy.care:'不想说的可以留白；如果你仍然难受，这份结果也不能否定你的感受。',step:domain.interpretable&&active?copy.step:'如果愿意，先保留一件对自己有帮助的小事；没有需要时，不必额外安排练习。',hypothesis:(grounded||tentative)&&!resource?'这是一种可能的理解。请用自己的经历核对：哪部分贴近，哪部分不符合？不是在断定你的动机。':null};
 }

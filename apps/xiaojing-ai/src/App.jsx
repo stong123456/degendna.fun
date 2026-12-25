@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -57,7 +57,6 @@ import {
   writeProviderSettings
 } from "./providers.js";
 import ClinicHome from "./ClinicHome.jsx";
-import RecentReportWorkspace from './RecentReportWorkspace.jsx';
 import { THEMES, readMentalTheme, applyMentalTheme, mentalLink } from './mental-theme.js';
 import DisciplineWorkspace from "./DisciplineWorkspace.jsx";
 import WorkflowRunner from "./WorkflowRunner.jsx";
@@ -77,6 +76,7 @@ import {
 } from "./workflows.js";
 import { localizeWorkflowResult, readXiaojingLanguage, saveXiaojingLanguage, xc } from "./i18n.js";
 
+const RecentReportWorkspace = lazy(() => import("./RecentReportWorkspace.jsx"));
 const APP_BASE_URL = new URL(import.meta.env.BASE_URL, window.location.href);
 const IS_DEGENDNA_EMBEDDED = window.location.pathname.startsWith("/xiaojing");
 const DEGEN_DNA_URL = IS_DEGENDNA_EMBEDDED ? "/" : "https://degendna.fun";
@@ -852,7 +852,7 @@ function PrivacyDialog({ open, onClose, dataSummary, onClearData, language }) {
 
 export default function App() {
   const [theme, setTheme] = useState(readMentalTheme);
-  useEffect(() => { applyMentalTheme(theme); }, [theme]);
+  useLayoutEffect(() => { applyMentalTheme(theme); }, [theme]);
   const [language, setLanguage] = useState(readXiaojingLanguage);
   const [activeMode, setActiveMode] = useState("home");
   const [toneMode, setToneMode] = useState(readToneMode);
@@ -1282,7 +1282,11 @@ export default function App() {
               onBack={() => switchMode("home")}
             />
           ) : null}
-          {activeMode === "persona" ? <RecentReportWorkspace theme={theme} /> : null}
+          {activeMode === "persona" ? (
+            <Suspense fallback={<p role="status">正在加载自查解读工具…</p>}>
+              <RecentReportWorkspace theme={theme} />
+            </Suspense>
+          ) : null}
           {activeMode === "records" ? (
             <RecordsWorkspace
               records={records}

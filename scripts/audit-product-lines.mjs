@@ -9,6 +9,7 @@ import {
   topicJourneys,
 } from "../public/mental-lab/src/trading-topics.js";
 import { resetTools } from "../public/mental-lab/src/reset.js";
+import { recallGuide } from "../public/mental-lab/src/question-guide.js";
 const findings = [];
 const check = (name, fn) => {
   try {
@@ -25,6 +26,12 @@ check("18 original self-checks and 353 observation items", () => {
     live.reduce((n, a) => n + a.items.length, 0),
     353,
   );
+});
+check("every module has recall guidance and every item has a distinct explanation", () => {
+  assert.deepEqual(Object.keys(recallGuide).sort(), live.map(a => a.id).sort());
+  const notes = live.flatMap(a => a.items.map(i => i.observes));
+  assert.ok(notes.every(note => note && note.trim().length >= 12));
+  assert.equal(new Set(notes).size, notes.length);
 });
 check(
   "new topics have an explicit version, purpose, direction and next step for every item",
@@ -50,6 +57,9 @@ check("all eight user journeys resolve to existing tools", () => {
 for (const name of [
   "storage.js",
   "app.js",
+  "question-guide.js",
+  "report-view.js",
+  "plain-reflections.js",
   "play.js",
   "reset.js",
   "privacy.js",

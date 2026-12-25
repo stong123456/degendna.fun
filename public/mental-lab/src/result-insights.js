@@ -3,7 +3,7 @@ import { isCurrentRecord } from './scoring.js';
 import { plainFacet, plainIntros } from './plain-reflections.js';
 
 // Presentation rules only. No new trait score, clinical cut-off or saved-answer schema.
-export const insightVersion = 'reflection-20261022-v3';
+export const insightVersion = 'reflection-20261225-v4';
 const guide = (lens, exercise, example, trap, checkpoint, question) => ({ lens, exercise, example, trap, checkpoint, question });
 export const moduleGuides = {
   quick: guide('把精力、情绪、日常恢复和支持空间分开看，了解最近的负担与支点。', '选最近一次最费力的时刻，写下事件、身体或情绪反应、需要的帮助，各一句。', '例如：消息堆积 → 很累、难集中 → 今天请人协助一件必要小事。', '别把疲惫直接解释为懒惰，也别因为仍能做事就忽略休息需要。', '看一件必要的生活任务是否更容易完成，以及有没有获得实际帮助。', '你现在最需要减少什么，又希望保留什么？'),
@@ -56,15 +56,4 @@ export function resultInsights(result) {
       focus: costs[0]?.humanTitle || strengths[0]?.humanTitle || null,
       firstStep: costs[0]?.nextStep || strengths[0]?.nextStep || '如果愿意，从一次具体经历开始，描述发生了什么、当时的反应和需要；也可以保留空白。' },
     boundary: '下面试着理解你最近的经历，不是在读心、诊断或给性格定型。可能的原因请用自己的经历核对，不贴近的部分可以不接受；有支持，也仍然可以难受。' };
-}
-
-export function insightsText(result) {
-  const p = resultInsights(result);
-  if (!p) return [];
-  return [`解读版本：${p.version}`, p.lens, '已有优势与资源', ...(p.strengths.length ? p.strengths.flatMap(d => [d.humanTitle, d.reading, d.care, ...(d.hypothesis ? [d.hypothesis] : []), ...d.evidence.map(e => `依据：${e.text}：${e.response}`), `保留方式：${d.nextStep}`]) : [p.strengthsEmpty]),
-    '值得留意的消耗与盲点', ...(p.costs.length ? p.costs.flatMap(d => [d.humanTitle, d.reading, d.care, ...(d.hypothesis ? [d.hypothesis] : []), ...d.evidence.map(e => `依据：${e.text}：${e.response}`), `可尝试：${d.nextStep}`]) : [p.costsEmpty]),
-    ...(p.bridge ? [p.bridge] : []),
-    ...(p.unknown.length ? [`暂不能概括：${p.unknown.join('、')}`] : []),
-    p.exercise.matched ? '与你的回答对应的一步' : '可选的一般场景练习（尚无足够个体依据）', p.exercise.firstStep,
-    p.exercise.exercise, p.exercise.example, `容易忽略：${p.exercise.trap}`, `回看标准：${p.exercise.checkpoint}`, `反思问题：${p.exercise.question}`, p.boundary];
 }

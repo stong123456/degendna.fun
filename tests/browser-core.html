@@ -70,6 +70,8 @@
           check(saveOption.checked, 'Save option did not respond');
           startQuick(doc);
           check(!doc.querySelector('input[type="checkbox"]').checked, 'Save consent leaked into a new assessment');
+          check(doc.querySelectorAll('.item-purpose').length === 12,'Missing question explanations');
+          check(doc.querySelectorAll('.question-group').length === 4,'Missing groups');
           fillQuick(doc);
           await nextFrame();
           let report = doc.querySelector('#result');
@@ -78,6 +80,8 @@
           check(report.querySelectorAll('.state-step').length === 3,'Action sequence missing');
           check(report.querySelectorAll('.domain-report').length === 4,'Domain count');
           check(report.textContent.includes('现在，先找个人陪你一起面对'),'Context not applied');
+          check(doc.querySelector('.test-panel').hidden,'Report should lead the page');
+          check(report.querySelectorAll('.band-chart').length === 4,'Distribution missing');
           check(!doc.querySelector('.score-ring'),'Obsolete score visible');
           const next = themes[(themes.indexOf(theme)+1)%3];
           doc.querySelector(`button[aria-label="${names[next]}"]`).click();
@@ -89,6 +93,10 @@
           startQuick(doc); choose(doc,'q1','skip'); press(doc,'查看已答 1 题的结果');
           check(doc.querySelector('#result').textContent.includes('你还没有选择具体的发生频率'),'Skipped treated as zero');
           check(doc.querySelector('.current-state')?.dataset.state === 'incomplete','Skipped report must not infer wellbeing');
+          check(doc.querySelector('.answer-stats').textContent.includes('主动跳过1尚未作答11'),'Partial coverage mismatch');
+          press(doc,'返回补答');
+          check(!doc.querySelector('#result') && doc.querySelector('input[name=q1]:checked').value==='skip','Lost skipped answer on edit');
+          check(!doc.querySelector('.local-toggle input').checked,'Edit must not automatically save again');
           choose(doc,'safety','yes');
           check(doc.querySelector('.product-shell').dataset.route === 'safety','Safety did not route immediately');
           check(!doc.querySelector('#result') && !doc.querySelector('.status-panel'),'Report/history visible during safety support');
@@ -96,7 +104,15 @@
           check(doc.querySelector('.safety-hero').getBoundingClientRect().top < 160,'Safety guidance below fold');
           doc.querySelector('button[aria-label="交易心理"]').click(); doc.querySelector('.soft-module').click();
           check(doc.querySelectorAll('.question-card').length === 50,'Trading bank incomplete');
-          choose(doc,'tr41','1'); press(doc,'查看已答 1 题的结果');
+          const picker=doc.querySelector('.answer-nav select');
+          check(picker.options.length===9, 'Long form navigation incomplete');
+          picker.value='group-6'; picker.dispatchEvent(new Event('change'));
+          check(doc.activeElement.id==='group-6','Question group navigation lost focus');
+          const explanation=doc.querySelector('.item-purpose');
+          explanation.open=true;
+          choose(doc,'tr41','1');
+          check(explanation.open && explanation.isConnected,'Selecting an answer reset the page');
+          press(doc,'查看已答 1 题的结果');
           check(doc.querySelector('#result').textContent.includes('单独关注资金与生活安全'),'Rare financial harm missed');
           check(doc.querySelector('.product-shell').dataset.route === 'assessment','Financial answer misclassified as self-harm');
           fillQuick(doc);

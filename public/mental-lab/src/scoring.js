@@ -10,6 +10,7 @@ export const sources = [
 ];
 
 export const isAnswer = (value) => Number.isInteger(value) && value >= 0 && value <= 4;
+export const minimumAnswers = total => Math.max(3, Math.ceil(total * 0.75));
 export const isCurrentRecord = (record) => Boolean(
   record?.schemaVersion === 2 && assessmentMap[record.id] && record.version === assessmentMap[record.id].version && !record.safetyTriggered &&
   typeof record.id === "string" && typeof record.title === "string" && Number.isFinite(Date.parse(record.createdAt)) &&
@@ -39,7 +40,7 @@ function coherentRecord(record) {
     const definition = module.domains.find(x=>x.key===d.key);
     if (!definition || d.kind !== definition.kind || d.total !== definition.items.length ||
         d.evidence.length !== d.answered || new Set(d.evidence.map(e=>e.id)).size !== d.answered ||
-        d.interpretable !== (d.answered>=3 && d.answered/d.total>=.75) ||
+        d.interpretable !== (d.answered >= minimumAnswers(d.total)) ||
         d.evidence.some(e=>!isAnswer(e.value) || !definition.items.some(i=>i.id===e.id && i.text===e.text)) ||
         d.frequent !== d.evidence.filter(e=>e.value>=3).length ||
         d.occasional !== d.evidence.filter(e=>e.value===2).length) return false;
@@ -54,7 +55,9 @@ const frequency = (value) => responseScale.find((option) => option.value === val
 function contextReport(context) {
   return contextQuestions.map((question) => {
     const option = question.options.find(([value]) => value === context[question.id]);
-    return { id: question.id, question: question.text, value: option?.[0] ?? "skip", label: option?.[1] ?? "未提供", provided: Boolean(option && option[0] !== "skip") };
+    // Saved records share the same code for blank and withheld context.
+    const provided = Boolean(option && option[0] !== "skip");
+    return { id: question.id, question: question.text, value: option?.[0] ?? "skip", label: provided ? option[1] : "未提供", provided };
   });
 }
 
@@ -68,7 +71,7 @@ function domainReport(domain, answers) {
   const occasional = evidence.filter((item) => item.value === 2).length;
   const infrequent = evidence.filter((item) => item.value <= 1).length;
   // A conservative display-completeness rule, not a clinical cut-off or confidence level.
-  const interpretable = answered >= 3 && answered / total >= 0.75;
+  const interpretable = answered >= minimumAnswers(total);
   const resource = domain.kind === "resource";
   let interpretation;
   if (!interpretable) interpretation = `本组只提供了 ${answered}/${total} 项有效频率回答，暂不概括这一方面。跳过不会按“从不”计算。`;
@@ -114,15 +117,29 @@ const patternPairs = {
   support: [["barriers", "isolation", "求助顾虑与孤独体验同时被报告", "从安全、低压力的联系开始，不要求你向不信任的人披露。"]]
 };
 
+const financialSteps = {
+  tr41: '先核对近期吃饭、居住和医疗等必要支出是否有着落，暂停动用生活资金追加交易。',
+  ls3: '先核对近期吃饭、居住和医疗等必要支出是否有着落，暂停动用生活资金追加交易。',
+  tr43: '先暂停下一次增加风险的决定，把亏损前的安排和亏损后的变化写在两栏里。',
+  tr49: '先列出借款的还款期限和必要生活支出。若还款已吃力，可尽早联系正规债务咨询服务。',
+  tr47: '把债务、期限和共同责任列清楚。在安全的前提下，和共同承担责任的人核对事实。',
+  tr50: '先整理实际亏损和共同支出的缺口。在安全的前提下，和共同承担责任的人讨论安排。',
+  tr51: '先列清实际持仓及涉及的共同资金。在安全的前提下，和共同承担责任的人核对情况。'
+};
+
 function noticesFor(assessment, answers) {
   const definitions = {
-    financial: ["单独关注资金与生活安全", "你报告过涉及资金边界、债务或大亏后加风险的行为。即使次数不多，也值得暂停追加生活资金，与可信任的人或正规财务支持服务讨论。这不是投资建议，也不据此推断自伤危险。"],
+    financial: ["单独关注资金与生活安全", "先核对基本生活资金与交易边界。"],
     sleepiness: ["单独关注日间清醒与安全", "你报告过白天难以保持清醒。感到困倦时不要驾驶或操作危险设备；反复发生或明显影响生活时，请联系医疗人员。"],
     alcohol: ["单独关注饮酒应对", "你报告过用饮酒应对情绪。可与医疗或心理健康专业人员讨论更安全的支持方式；本工具不判断依赖程度，也不提供自行停药或戒断指导。"]
   };
   return Object.entries(definitions).flatMap(([type, [title, text]]) => {
     const evidence = assessment.items.filter((item) => item.notice === type && isAnswer(answers[item.id]) && answers[item.id] > 0).map((item) => ({ id: item.id, text: item.text, response: frequency(answers[item.id]) }));
-    return evidence.length ? [{ type, title, text, evidence }] : [];
+    if (!evidence.length) return [];
+    if (type !== 'financial') return [{ type, title, text, evidence }];
+    // Prefer the most immediate practical need, without inferring debt or losses.
+    const first = ['tr41','ls3','tr49','tr47','tr50','tr51','tr43'].find(id => evidence.some(e => e.id === id));
+    return [{ type, title, text: (financialSteps[first] || text) + ' 即使只发生过一次也值得关注。必要时请可信任的人或正规财务支持服务协助。这不是投资建议。', evidence }];
   });
 }
 
