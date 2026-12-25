@@ -2,7 +2,6 @@ import { serveStatic } from './static-files.mjs';
 import { createAccountApi } from './account-api.mjs';
 import { createDewebGateway } from './deweb-gateway.mjs';
 import { createServer } from "node:http";
-import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -24,16 +23,11 @@ const LEADERBOARD_READ_LIMIT = 1000;
 const SUPABASE_URL = String(process.env.SUPABASE_URL || "").replace(/\/+$/, "");
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
 const SUPABASE_LEADERBOARD_TABLE = process.env.SUPABASE_LEADERBOARD_TABLE || "onchain_leaderboard";
-const SUPABASE_NFT_CLAIMS_TABLE = process.env.SUPABASE_NFT_CLAIMS_TABLE || "nft_claims";
 const SUPABASE_TIMEOUT_MS = 3500;
 const X_BEARER_TOKEN = process.env.X_BEARER_TOKEN || process.env.X_API_BEARER_TOKEN || process.env.TWITTER_BEARER_TOKEN || "";
 const X_PROFILE_TIMEOUT_MS = 3500;
-const NFT_CLAIM_ENABLED = String(process.env.NFT_CLAIM_ENABLED || "false").toLowerCase() === "true";
-const SEPOLIA_RPC_URL = process.env.SEPOLIA_RPC_URL || "https://ethereum-sepolia-rpc.publicnode.com";
-const SEPOLIA_MINTER_PRIVATE_KEY = process.env.SEPOLIA_MINTER_PRIVATE_KEY || "";
-const SEPOLIA_NFT_CONTRACT_ADDRESS = process.env.SEPOLIA_NFT_CONTRACT_ADDRESS || "";
 
-const REPORT_VERSION = "20260722-xiaojing-pages-v159";
+const REPORT_VERSION = "20261225-wallet-v160";
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
 const ANALYZE_CACHE_TTL_MS = 6 * HOUR_MS;
@@ -53,11 +47,6 @@ const SAMPLE_ADDRESSES = new Set([
   "0xf977814e90da44bfa03b6295a0616a897441acec",
   "0x4e9ce36e442e55ecd9025b9a6e0d88485d628a67"
 ]);
-
-const NFT_CONTRACT_ABI = [
-  "function mintMedicalRecord(address to,string tokenUri,bytes32 reportHash,uint8 rarityTier) external returns (uint256)",
-  "event MedicalRecordMinted(address indexed to,uint256 indexed tokenId,bytes32 indexed reportHash,uint8 rarityTier,string tokenUri)"
-];
 
 const reportCache = new Map();
 const chainCache = new Map();
@@ -183,8 +172,7 @@ const METHOD_GROUPS = {
   swap: ["swap", "exactinput", "exactoutput", "multicall", "execute"],
   bridge: ["bridge", "xcall", "sendmessage", "relay", "deposittransaction"],
   defi: ["deposit", "withdraw", "stake", "unstake", "supply", "borrow", "repay", "liquidity", "mint", "redeem"],
-  claim: ["claim", "airdrop"],
-  nft: ["safetransferfrom", "mint", "setapprovalforall"]
+  claim: ["claim", "airdrop"]
 };
 
 const SUPPORTED_LANGS = new Set(["zh", "en"]);
@@ -209,8 +197,6 @@ const PERSONALITIES = {
   airdrop: "airdrop",
   bridgeNomad: "bridgeNomad",
   questNPC: "questNPC",
-  nftGhost: "nftGhost",
-  jpgArchaeologist: "jpgArchaeologist",
   pressure: "pressure",
   gasArsonist: "gasArsonist",
   contractButtonMasher: "contractButtonMasher",
@@ -376,22 +362,6 @@ const PERSONALITY_TEXT = {
       en: "Your wallet treats every interaction button like an unclaimed side quest."
     }
   },
-  [PERSONALITIES.nftGhost]: {
-    zh: "NFT 时代遗民",
-    en: "NFT Era Relic",
-    verdict: {
-      zh: "你的链上足迹还停在 JPEG 很贵、群里很吵的那个年代。",
-      en: "Your onchain footprint still remembers when JPEGs were expensive and chats were louder."
-    }
-  },
-  [PERSONALITIES.jpgArchaeologist]: {
-    zh: "JPEG 考古学家",
-    en: "JPEG Archaeologist",
-    verdict: {
-      zh: "你不是收藏 NFT，你是在替上一个周期保存文化遗址。",
-      en: "You are not collecting NFTs. You are preserving cultural ruins from the last cycle."
-    }
-  },
   [PERSONALITIES.pressure]: {
     zh: "合约压力怪",
     en: "Contract Stress Tester",
@@ -494,8 +464,6 @@ const EXTRA_PERSONALITIES = {
   airdropReceiptCollector: "airdropReceiptCollector",
   bridgeStampCollector: "bridgeStampCollector",
   protocolDoorKnocker: "protocolDoorKnocker",
-  nftMemoryPalace: "nftMemoryPalace",
-  jpgBagHistorian: "jpgBagHistorian",
   stablecoinZenGarden: "stablecoinZenGarden",
   usdtParkingLotGuard: "usdtParkingLotGuard",
   dustPositionBuddha: "dustPositionBuddha",
@@ -670,22 +638,6 @@ Object.assign(PERSONALITY_TEXT, {
     verdict: {
       zh: "每个新协议你都去敲一下门，像怕空投名单把你漏在门外。",
       en: "You knock on every new protocol like the airdrop list might forget your address."
-    }
-  },
-  [EXTRA_PERSONALITIES.nftMemoryPalace]: {
-    zh: "NFT 记忆宫殿管理员",
-    en: "NFT Memory Palace Keeper",
-    verdict: {
-      zh: "你的 NFT 不是资产，是上一轮社交幻觉的标本。",
-      en: "Your NFTs are not assets. They are preserved specimens of last cycle's social hallucination."
-    }
-  },
-  [EXTRA_PERSONALITIES.jpgBagHistorian]: {
-    zh: "JPEG 套牢史学家",
-    en: "JPEG Bag Historian",
-    verdict: {
-      zh: "你的钱包保存的不是图片，是每个地板价下沉的历史切片。",
-      en: "Your wallet stores not images, but historical slices of every floor-price collapse."
     }
   },
   [EXTRA_PERSONALITIES.stablecoinZenGarden]: {
@@ -905,13 +857,6 @@ const PERSONALITY_POOL_EXPANSIONS = {
     expandedPersonality("protocol-attendance-monitor", "协议考勤委员", "Protocol Attendance Monitor", "新协议一点名，你的钱包先举手。", "When a new protocol takes attendance, your wallet raises its hand first."),
     expandedPersonality("airdrop-shadow-clerk", "空投影子办事员", "Airdrop Shadow Clerk", "你不确定有没有工资，但每天都在链上打卡。", "You are unsure there is a salary, but you clock in onchain anyway.")
   ],
-  nft: [
-    expandedPersonality("floor-price-archivist", "地板价档案员", "Floor-Price Archivist", "你的 NFT 记录像档案馆，主要收藏下沉曲线。", "Your NFT record is an archive, mostly preserving sinking floors."),
-    expandedPersonality("jpeg-museum-night-guard", "JPEG 博物馆夜班保安", "JPEG Museum Night Guard", "游客散了，你还在给上一轮图片资产巡逻。", "The visitors left, and you still patrol last cycle's image assets."),
-    expandedPersonality("metadata-dream-keeper", "Metadata 梦境保管员", "Metadata Dream Keeper", "你保存的不只是图，是那年群里相信过的梦。", "You preserve not just images, but dreams the chat once believed in."),
-    expandedPersonality("pfp-identity-residue", "头像身份残留物", "PFP Identity Residue", "你的链上身份有一点旧头像时代的回声。", "Your onchain identity carries echoes from the old avatar era."),
-    expandedPersonality("mint-button-nostalgic", "Mint 按钮怀旧病", "Mint Button Nostalgia", "看到 mint，你的手会想起一些很贵的青春。", "The word mint makes your hand remember an expensive youth.")
-  ],
   diamond: [
     expandedPersonality("forgotten-exit-monument", "忘记卖纪念碑", "Forgotten Exit Monument", "你的长期持有有纪念碑气质，碑文写着当时太忙。", "Your long holds feel monumental; the inscription says you were busy."),
     expandedPersonality("cycle-sleep-capsule", "周期睡眠舱", "Cycle Sleep Capsule", "钱包像睡眠舱，醒来时叙事已经换了三套衣服。", "The wallet is a sleep capsule; when it wakes, narratives have changed outfits."),
@@ -1035,12 +980,6 @@ const PERSONALITY_POOL_SECOND_WAVE = {
     expandedPersonality("quest-list-bricklayer", "任务清单搬砖员", "Quest List Bricklayer", "别人研究叙事，你研究每个任务框有没有勾上。", "Others study narratives; you study whether every quest box is ticked."),
     expandedPersonality("crosschain-gate-attendant", "跨链登机口保安", "Crosschain Gate Attendant", "每条链都像登机口，你的钱包负责确认还能不能上车。", "Every chain is a boarding gate and your wallet checks whether boarding is still open."),
     expandedPersonality("airdrop-shadow-attendant", "空投影子签到员", "Airdrop Shadow Attendant", "你不确定有没有奖励，但签到动作已经形成肌肉记忆。", "You are not sure there is a reward, but check-in is now muscle memory.")
-  ],
-  nft: [
-    expandedPersonality("floor-price-night-watch", "地板价守夜人", "Floor-Price Night Watch", "夜深了，地板价还在，你也还在。", "It is late, the floor price remains, and so do you."),
-    expandedPersonality("mint-old-dream-keeper", "Mint 旧梦保管员", "Mint Old-Dream Keeper", "Mint 按钮一出现，你的手会想起一些很贵的青春。", "When a mint button appears, your hand remembers an expensive youth."),
-    expandedPersonality("avatar-era-archivist", "头像时代考古员", "Avatar-Era Archivist", "你的钱包里还保存着上一轮头像时代的空气标本。", "Your wallet still preserves air samples from the last avatar era."),
-    expandedPersonality("metadata-medium", "Metadata 灵媒", "Metadata Medium", "你和元数据之间的关系，已经接近通灵。", "Your relationship with metadata is approaching mediumship.")
   ],
   diamond: [
     expandedPersonality("exit-button-amnesia", "退出按钮遗忘症", "Exit Button Amnesia", "你不是不卖，你是每次想卖时都忘了出口长什么样。", "You are not refusing to sell; you forget what exits look like whenever needed."),
@@ -1570,7 +1509,7 @@ function items(payload) {
 async function fetchBlockscoutChain(chain, address) {
   const base = chain.explorer.replace(/\/$/, "");
   const encodedAddress = encodeURIComponent(address);
-  const [profile, counters, transactions, tokenTransfers, nft721Transfers, nft1155Transfers, tokens, nftTokens] =
+  const [profile, counters, transactions, tokenTransfers, tokens] =
     await Promise.all([
       safeFetch("profile", () => fetchJson(`${base}/api/v2/addresses/${encodedAddress}`)),
       safeFetch("counters", () => fetchJson(`${base}/api/v2/addresses/${encodedAddress}/counters`)),
@@ -1578,14 +1517,7 @@ async function fetchBlockscoutChain(chain, address) {
       safeFetch("erc20Transfers", () =>
         fetchJson(`${base}/api/v2/addresses/${encodedAddress}/token-transfers?type=ERC-20`)
       ),
-      safeFetch("erc721Transfers", () =>
-        fetchJson(`${base}/api/v2/addresses/${encodedAddress}/token-transfers?type=ERC-721`)
-      ),
-      safeFetch("erc1155Transfers", () =>
-        fetchJson(`${base}/api/v2/addresses/${encodedAddress}/token-transfers?type=ERC-1155`)
-      ),
-      safeFetch("tokens", () => fetchJson(`${base}/api/v2/addresses/${encodedAddress}/tokens?type=ERC-20`)),
-      safeFetch("nftTokens", () => fetchJson(`${base}/api/v2/addresses/${encodedAddress}/tokens?type=ERC-721`))
+      safeFetch("tokens", () => fetchJson(`${base}/api/v2/addresses/${encodedAddress}/tokens?type=ERC-20`))
     ]);
 
   if (!profile.ok) {
@@ -1614,19 +1546,15 @@ async function fetchBlockscoutChain(chain, address) {
     nativeBalance,
     nativeUsd: nativeBalance * nativePrice,
     txCount: safeNumber(counters.value?.transactions_count, items(transactions.value).length),
-    tokenTransferCount: safeNumber(counters.value?.token_transfers_count, items(tokenTransfers.value).length),
+    tokenTransferCount: items(tokenTransfers.value).length,
     gasUsage: safeNumber(counters.value?.gas_usage_count, 0),
-    hasTokens: Boolean(profile.value?.has_tokens),
-    hasTokenTransfers: Boolean(profile.value?.has_token_transfers),
     isContract: Boolean(profile.value?.is_contract),
     ens: profile.value?.ens_domain_name || null,
     addressName: profile.value?.name || null,
     transactions: items(transactions.value),
     erc20Transfers: items(tokenTransfers.value),
-    nftTransfers: [...items(nft721Transfers.value), ...items(nft1155Transfers.value)],
     tokens: tokenItems,
-    nftTokens: items(nftTokens.value),
-    errors: [counters, transactions, tokenTransfers, nft721Transfers, nft1155Transfers, tokens, nftTokens]
+    errors: [counters, transactions, tokenTransfers, tokens]
       .filter((result) => !result.ok)
       .map((result) => `${result.label}: ${result.error}`)
   };
@@ -1681,31 +1609,25 @@ async function fetchBnbChain(address) {
     gasUsage: 0,
     transactions: [],
     erc20Transfers: [],
-    nftTransfers: [],
     tokens: [],
-    nftTokens: [],
     errors: ["BNB Chain uses public RPC only unless BSCSCAN_API_KEY or ETHERSCAN_API_KEY is set."]
   };
 }
 
 async function fetchBnbViaEtherscan(address, apiKey) {
   const base = `https://api.etherscan.io/v2/api?chainid=${BNB_CHAIN.chainId}&apikey=${encodeURIComponent(apiKey)}`;
-  const [balance, txs, erc20, nft] = await Promise.all([
+  const [balance, txs, erc20] = await Promise.all([
     safeFetch("balance", () => fetchJson(`${base}&module=account&action=balance&address=${address}&tag=latest`)),
     safeFetch("txlist", () =>
       fetchJson(`${base}&module=account&action=txlist&address=${address}&page=1&offset=50&sort=desc`)
     ),
     safeFetch("tokentx", () =>
       fetchJson(`${base}&module=account&action=tokentx&address=${address}&page=1&offset=50&sort=desc`)
-    ),
-    safeFetch("tokennfttx", () =>
-      fetchJson(`${base}&module=account&action=tokennfttx&address=${address}&page=1&offset=50&sort=desc`)
     )
   ]);
 
   const txItems = Array.isArray(txs.value?.result) ? txs.value.result : [];
   const erc20Items = Array.isArray(erc20.value?.result) ? erc20.value.result : [];
-  const nftItems = Array.isArray(nft.value?.result) ? nft.value.result : [];
   const tokenMap = new Map();
   for (const transfer of erc20Items) {
     const symbol = transfer.tokenSymbol || "TOKEN";
@@ -1736,14 +1658,12 @@ async function fetchBnbViaEtherscan(address, apiKey) {
     nativeBalance: balance.ok ? formatUnits(balance.value?.result || "0", 18) : 0,
     nativeUsd: 0,
     txCount: txItems.length,
-    tokenTransferCount: erc20Items.length + nftItems.length,
+    tokenTransferCount: erc20Items.length,
     gasUsage: txItems.reduce((sum, tx) => sum + safeNumber(tx.gasUsed, 0), 0),
     transactions: txItems.map(normalizeEtherscanTx),
     erc20Transfers: erc20Items.map(normalizeEtherscanTokenTransfer),
-    nftTransfers: nftItems.map(normalizeEtherscanTokenTransfer),
     tokens: [...tokenMap.values()],
-    nftTokens: [],
-    errors: [balance, txs, erc20, nft]
+    errors: [balance, txs, erc20]
       .filter((result) => !result.ok)
       .map((result) => `${result.label}: ${result.error}`)
   };
@@ -1769,13 +1689,13 @@ function normalizeEtherscanTokenTransfer(tx) {
     from: { hash: tx.from },
     to: { hash: tx.to },
     method: tx.functionName || "transfer",
-    token_type: tx.tokenID ? "ERC-721" : "ERC-20",
+    token_type: "ERC-20",
     token: {
       address_hash: tx.contractAddress,
       decimals: tx.tokenDecimal || "18",
       name: tx.tokenName,
       symbol: tx.tokenSymbol,
-      type: tx.tokenID ? "ERC-721" : "ERC-20"
+      type: "ERC-20"
     },
     total: {
       decimals: tx.tokenDecimal || "18",
@@ -1855,7 +1775,7 @@ function buildMetrics(address, chains) {
     }))
   );
   const allTransfers = okChains.flatMap((chain) =>
-    [...chain.erc20Transfers, ...chain.nftTransfers].map((transfer) => ({
+    chain.erc20Transfers.map((transfer) => ({
       ...transfer,
       chainId: chain.id,
       chainName: chain.name
@@ -1869,7 +1789,6 @@ function buildMetrics(address, chains) {
     }))
   );
   const uniqueTokens = uniqueBy(allTokens, (item) => `${item.chainId}:${item.token?.address_hash}:${tokenSymbol(item)}`);
-  const nftTransfers = okChains.flatMap((chain) => chain.nftTransfers);
   const txCount = okChains.reduce((sum, chain) => sum + safeNumber(chain.txCount, 0), 0);
   const transferCount = okChains.reduce((sum, chain) => sum + safeNumber(chain.tokenTransferCount, 0), 0);
   const nativeUsd = okChains.reduce((sum, chain) => sum + safeNumber(chain.nativeUsd, 0), 0);
@@ -1919,8 +1838,6 @@ function buildMetrics(address, chains) {
     outgoingTransfers,
     incomingTransfers,
     uniqueTokenCount: uniqueTokens.length,
-    nftTransferCount: nftTransfers.length,
-    nftTokenCount: okChains.reduce((sum, chain) => sum + chain.nftTokens.length, 0),
     portfolioUsd,
     nativeUsd,
     tokenUsd,
@@ -1970,7 +1887,6 @@ function scoreWallet(metrics) {
     Math.min(20, metrics.memeRatio * 32) +
     Math.min(13, metrics.memeTokenCount * 2.4) +
     Math.min(10, metrics.lowLiquidityTokenCount * 2.2) +
-    Math.min(8, metrics.nftTransferCount / 5) +
     Math.min(10, metrics.methodCounts.swap * 2.5 || 0) +
     Math.min(8, metrics.failedRate * 28) +
     Math.min(6, metrics.chainsWithActivity * 1.4) -
@@ -2038,10 +1954,6 @@ function choosePersonality(metrics, scores, address) {
   if (scores.airdrop > 68 && metrics.chainsWithActivity >= 4) {
     picks.push(PERSONALITIES.airdrop, PERSONALITIES.bridgeNomad, PERSONALITIES.questNPC, EXTRA_PERSONALITIES.airdropReceiptCollector, EXTRA_PERSONALITIES.bridgeStampCollector, EXTRA_PERSONALITIES.protocolDoorKnocker, EXTRA_PERSONALITIES.multiChainVagrant);
     addPersonalityPool(picks, "airdrop");
-  }
-  if (metrics.nftTransferCount > metrics.sampledTxs && metrics.nftTransferCount > 8) {
-    picks.push(PERSONALITIES.nftGhost, PERSONALITIES.jpgArchaeologist, EXTRA_PERSONALITIES.nftMemoryPalace, EXTRA_PERSONALITIES.jpgBagHistorian);
-    addPersonalityPool(picks, "nft");
   }
   if (scores.diamond > 78 && metrics.txPerDay < 1.2) {
     picks.push(PERSONALITIES.diamond, PERSONALITIES.timeCapsuleHolder, PERSONALITIES.bagMonk, EXTRA_PERSONALITIES.bearMarketPretendDead, EXTRA_PERSONALITIES.exitButtonPhilosopher);
@@ -2153,9 +2065,6 @@ function buildAlphaRadar(metrics, lang) {
   }
   if (metrics.sampledHoldDays && metrics.sampledHoldDays > 30) {
     signals.push(pickLocalized(lang, "样本里有长期留存资产，多少有点拿得住。", "Some assets survived longer holding windows; there is at least a trace of patience."));
-  }
-  if (metrics.nftTransferCount > 3) {
-    signals.push(pickLocalized(lang, "NFT 痕迹明显，社区活动和链上身份感都不弱。", "NFT traces are visible; the wallet has social identity residue."));
   }
   if (!signals.length) {
     signals.push(pickLocalized(lang, "这个钱包行为还比较轻，至少暂时没有把自己写成反面教材。", "The wallet is still light on data, which means it has not yet written itself into a cautionary tale."));
@@ -2570,21 +2479,6 @@ function buildModeLossCause(mode, context) {
       en: "the airdrop radar is busy; principal sometimes feels like a deposit for quest systems"
     }
   ]);
-  pushFeature(metrics.nftTransferCount > 4, [
-    {
-      zh: "NFT 旧梦还在钱包里回声，地板价负责提醒你青春的成本。",
-      en: "old NFT dreams still echo in the wallet, with floor prices reminding you of youth's cost"
-    },
-    {
-      zh: "你亏损的地方不一定是币，也可能是某个头像时代的余震。",
-      en: "the leak may not be tokens; it may be aftershocks from an avatar era"
-    },
-    {
-      zh: "JPEG 不是原罪，问题是你有时会把社区氛围当成退出流动性。",
-      en: "JPEGs are not the sin; the issue is mistaking community vibes for exit liquidity"
-    }
-  ]);
-
   const candidates = [...(bank[mode] || bank.roast), ...featureBank];
   return pickStableLocalized(address, `loss-cause-${mode}`, lang, candidates);
 }
@@ -3175,7 +3069,6 @@ function buildRarity(metrics, scores, personality, badges, address, lang, season
     Math.min(9, Math.log10(metrics.txCount + 1) * 2.4) +
     Math.min(8, metrics.lowLiquidityTokenCount * 0.7) +
     Math.min(7, metrics.memeTokenCount * 0.8) +
-    Math.min(7, metrics.nftTransferCount / 12) +
     Math.min(6, metrics.sampleWindowDays / 365) +
     stableIndex(address, "personality-rarity", 900) / 100;
   const personalityRarity = rarityFromRate(rateFromScore(behaviorScore, 0.12), lang);
@@ -3251,7 +3144,6 @@ function buildLabels(personalityId, metrics, scores, lang) {
   if (scores.airdrop > 55) labels.push(pickLocalized(lang, "空投游牧民", "Airdrop Nomad"));
   if (metrics.memeTokenCount >= 4) labels.push(pickLocalized(lang, "Meme 冲锋队", "Meme Frontline"));
   if (metrics.lowLiquidityTokenCount >= 4) labels.push(pickLocalized(lang, "土狗幸存者", "Microcap Survivor"));
-  if (metrics.nftTransferCount > 4) labels.push(pickLocalized(lang, "NFT 时代遗民", "NFT Era Relic"));
   if (metrics.stableRatio > 0.6) labels.push(pickLocalized(lang, "稳定币躺平派", "Stablecoin Couch"));
   if (scores.diamond > 70) labels.push(pickLocalized(lang, "钻石手老登", "Ancient Diamond Hands"));
   if (metrics.methodCounts.swap > 4) labels.push(pickLocalized(lang, "合约压力怪", "Contract Stress Tester"));
@@ -3270,7 +3162,6 @@ function buildLabels(personalityId, metrics, scores, lang) {
   if (scores.airdrop > 70 && metrics.methodCounts.bridge > 1) labels.push(pickLocalized(lang, "跨链打卡机", "Crosschain Punch Card"));
   if (metrics.methodCounts.swap > 8 && metrics.failedRate > 0.08) labels.push(pickLocalized(lang, "确认按钮搏击手", "Confirm Button Fighter"));
   if (scores.diamond > 65 && metrics.memeRatio > 0.18) labels.push(pickLocalized(lang, "套牢禅修者", "Bag Zen Student"));
-  if (metrics.nftTransferCount > 8 && metrics.sampleWindowDays > 365) labels.push(pickLocalized(lang, "JPEG 守夜人", "JPEG Night Watch"));
   if (scores.degen > 65 && metrics.stableRatio > 0.45) labels.push(pickLocalized(lang, "一边躺平一边冲锋", "Cautious Charger"));
   return [...new Set(labels)].slice(0, 6);
 }
@@ -3322,10 +3213,6 @@ function buildReport(address, chains, lang = "zh", seasonSampleSize = 0) {
     productName: pickLocalized(lang, "链上照妖镜", "Degen DNA"),
     productSubtitle: pickLocalized(lang, "Degen DNA Report", "Onchain Mirror"),
     reportVersion: REPORT_VERSION,
-    nftEligible: !isSampleWallet(address),
-    nftIneligibleReason: isSampleWallet(address)
-      ? pickLocalized(lang, "样本钱包可以无限生成报告，但不能领取测试网 NFT。", "Sample wallets can generate unlimited reports, but cannot claim testnet NFTs.")
-      : "",
     degraded: degradedChains.length > 0,
     degradedChains,
     personalityId,
@@ -3380,24 +3267,12 @@ async function readJsonBody(req, maxBytes = 32_768) {
   return JSON.parse(body);
 }
 
-function hasSupabase() {
+function hasSupabaseLeaderboard() {
   return Boolean(SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY);
 }
 
-function hasSupabaseLeaderboard() {
-  return hasSupabase();
-}
-
-function supabaseTableUrl(tableName) {
-  return `${SUPABASE_URL}/rest/v1/${encodeURIComponent(tableName)}`;
-}
-
 function supabaseLeaderboardUrl() {
-  return supabaseTableUrl(SUPABASE_LEADERBOARD_TABLE);
-}
-
-function supabaseNftClaimsUrl() {
-  return supabaseTableUrl(SUPABASE_NFT_CLAIMS_TABLE);
+  return `${SUPABASE_URL}/rest/v1/${encodeURIComponent(SUPABASE_LEADERBOARD_TABLE)}`;
 }
 
 function supabaseHeaders(extra = {}) {
@@ -3684,464 +3559,6 @@ async function leaderboardSampleSize() {
   }
 }
 
-const NFT_RARITY_TIERS = {
-  common: 0,
-  uncommon: 1,
-  rare: 2,
-  epic: 3,
-  legendary: 4,
-  mythic: 5,
-  unique: 6
-};
-
-const NFT_RARITY_SUPPLY = [4500, 2500, 1500, 800, 400, 249, 50];
-const NFT_TEMPLATE_FILES = [
-  "common.png",
-  "uncommon.png",
-  "rare.png",
-  "epic.png",
-  "legendary.png",
-  "mythic.png",
-  "unique.png"
-];
-const nftTemplateCache = new Map();
-
-function nftTemplateDataUri(rarityTier = 0) {
-  const tier = Math.max(0, Math.min(NFT_TEMPLATE_FILES.length - 1, Number(rarityTier) || 0));
-  const filename = NFT_TEMPLATE_FILES[tier] || NFT_TEMPLATE_FILES[0];
-  if (nftTemplateCache.has(filename)) return nftTemplateCache.get(filename);
-  try {
-    const templatePath = resolve(publicDir, "nft-templates", filename);
-    const dataUri = `data:image/png;base64,${readFileSync(templatePath).toString("base64")}`;
-    nftTemplateCache.set(filename, dataUri);
-    return dataUri;
-  } catch {
-    return "";
-  }
-}
-
-function htmlEscape(value) {
-  return String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-
-function reportHashForNft(report, username = "") {
-  const payload = JSON.stringify({
-    version: REPORT_VERSION,
-    address: normalizedAddressKey(report.address),
-    username: String(username || "").replace(/^@/, "").toLowerCase(),
-    language: report.language || "zh",
-    personalityId: report.personalityId,
-    rarity: report.rarity?.tier,
-    degen: report.scores?.degen,
-    diamond: report.scores?.diamond,
-    airdrop: report.scores?.airdrop
-  });
-  return `0x${createHash("sha256").update(payload).digest("hex")}`;
-}
-
-function nftClaimId(reportHash) {
-  return `ddna-${String(reportHash).replace(/^0x/, "").slice(0, 20)}`;
-}
-
-function nftMetadataUrl(claimId) {
-  return `${SITE_URL.replace(/\/+$/, "")}/api/nft/metadata/${encodeURIComponent(claimId)}`;
-}
-
-function nftImageUrl(claimId) {
-  return `${SITE_URL.replace(/\/+$/, "")}/api/nft/image/${encodeURIComponent(claimId)}.svg`;
-}
-
-function nftRarityTier(report) {
-  return NFT_RARITY_TIERS[report.rarity?.tier] ?? 0;
-}
-
-function buildNftClinicVerdict(report, profile) {
-  const lang = report.language || "zh";
-  const tier = report.rarity?.tier || "common";
-  const mystic = report.rarity?.mystic || [];
-  const omen = mystic.map((item) => item.value).filter(Boolean).slice(0, 2).join(" / ");
-  const address = report.address || "";
-  const pools = {
-    common: [
-      ["链上心率稳定，但偶发性追涨反射仍需复诊观察。", "Onchain pulse is stable, with occasional green-candle reflex requiring follow-up."],
-      ["钱包未见重大异常，建议继续保持睡眠，不要把横盘看成命运暗示。", "No major anomaly detected. Keep sleeping normally and stop reading destiny into chop."],
-      ["当前症状偏轻，主要表现为看盘时间长于有效决策时间。", "Symptoms are mild: chart-watching time exceeds useful decision time."]
-    ],
-    uncommon: [
-      ["病例显示轻度叙事敏感，遇到新热点时手指会先于大脑完成挂号。", "Mild narrative sensitivity detected; fingers check in before the brain when a new trend appears."],
-      ["链上脉搏略快，疑似在稳定和上头之间反复横跳。", "Onchain pulse runs slightly hot, oscillating between stability and impulse."],
-      ["该钱包有自救意识，但偶尔会把群聊截图当作临床证据。", "This wallet has self-preservation instincts, but sometimes treats group-chat screenshots as clinical evidence."]
-    ],
-    rare: [
-      ["病例进入链上异类区间，建议减少半夜复盘，增加白天呼吸。", "Case enters onchain anomaly range. Reduce midnight post-mortems and increase daytime breathing."],
-      ["该钱包对 Alpha 气味较敏感，但对退出按钮存在选择性失明。", "Sensitive to alpha scent, selectively blind to the exit button."],
-      ["链上影像显示多处叙事残留，暂未危及生命，但很适合截图。", "Imaging shows narrative residue. Not life-threatening, excellent screenshot material."]
-    ],
-    epic: [
-      ["链上精神科建议留观：该钱包对阳线、空投、土狗均存在复合型反应。", "Onchain psychiatry recommends observation: compound reaction to green candles, airdrops, and microcaps."],
-      ["本病例稀有度偏高，症状包括过度相信下一根阳线以及间歇性忘记止损。", "High rarity case: excessive belief in the next green candle and intermittent stop-loss amnesia."],
-      ["诊断结果显示，该钱包不是没救，是太会给冲动写病历摘要。", "Diagnosis: not hopeless, just unusually good at writing discharge notes for impulse."]
-    ],
-    legendary: [
-      ["该病例已进入币圈怪物层级，建议封存为 Season 0 高危教学样本。", "This case reaches crypto-monster tier and should be archived as a Season 0 high-risk teaching specimen."],
-      ["链上 CT 显示周期穿越痕迹明显，钱包活着，精神状态需要单独开会。", "Onchain CT shows clear cycle-survival traces. Wallet alive; mental state requires a separate meeting."],
-      ["主治医生意见：此钱包不适合被模仿，但非常适合被围观。", "Attending note: this wallet should not be copied, but absolutely deserves observation."]
-    ],
-    mythic: [
-      ["精神状态存疑。建议把交易按钮放远一点，把睡觉按钮放近一点。", "Mental state questionable. Move the trade button farther away and the sleep button closer."],
-      ["该钱包疑似把波动率当咖啡因使用，链上神经系统处于高亮状态。", "This wallet appears to use volatility as caffeine; onchain nervous system is overlit."],
-      ["病例罕见，已触发链上精神科二级会诊：先别加仓，先喝水。", "Rare case. Level-two onchain psych consult triggered: do not add first; drink water first."]
-    ],
-    unique: [
-      ["链上异常体已收录。此病例不建议解释，建议供奉在截图文件夹。", "Onchain anomaly archived. Do not explain this case; place it in the screenshot shrine."],
-      ["1/1 病例：钱包像从另一个周期逃出来的诊断残片。", "1/1 case: this wallet looks like a diagnostic fragment escaped from another cycle."],
-      ["系统无法给出常规建议，只能确认：这不是普通钱包，这是链上异象。", "No standard advice available. Confirmed: not a normal wallet, an onchain apparition."]
-    ]
-  };
-  const pool = pools[tier] || pools.common;
-  const [zh, en] = pool[stableIndex(address, `nft-verdict-${tier}-${profile?.username || ""}`, pool.length)];
-  const suffix = omen
-    ? pickLocalized(lang, ` 玄学读数：${omen}。`, ` Mystic reading: ${omen}.`)
-    : "";
-  return `${pickLocalized(lang, zh, en)}${suffix}`;
-}
-
-function claimRowFromReport({ claimId, reportHash, report, receiver, profile }) {
-  const tier = nftRarityTier(report);
-  const selected = report.modes?.abstract || report.report || {};
-  const nftVerdict = buildNftClinicVerdict(report, profile);
-  return {
-    id: claimId,
-    report_hash: reportHash,
-    report_id: report.rarity?.season?.id || "season-0",
-    address: normalizedAddressKey(report.address),
-    receiver: normalizedAddressKey(receiver),
-    username: profile?.username || null,
-    handle: profile?.handle || null,
-    language: report.language || "zh",
-    personality: report.personality,
-    personality_id: report.personalityId,
-    rarity_tier: tier,
-    rarity_label: report.rarity?.tierName || report.rarity?.tier || "Common",
-    rarity_supply_cap: NFT_RARITY_SUPPLY[tier],
-    degen: report.scores.degen,
-    diamond: report.scores.diamond,
-    airdrop: report.scores.airdrop,
-    mystic_traits: report.rarity?.mystic || {},
-    badges: report.badges?.slice(0, 5) || [],
-    verdict: nftVerdict || selected.verdict || report.verdict || "",
-    loss_cause: selected.lossCause || report.lossCause || "",
-    metadata_url: nftMetadataUrl(claimId),
-    image_url: nftImageUrl(claimId),
-    status: "pending",
-    updated_at: new Date().toISOString()
-  };
-}
-
-async function fetchNftClaimByFilter(filter) {
-  if (!hasSupabase()) return null;
-  const url = new URL(supabaseNftClaimsUrl());
-  url.searchParams.set("select", "*");
-  url.searchParams.set("limit", "1");
-  Object.entries(filter).forEach(([key, value]) => url.searchParams.set(key, `eq.${value}`));
-  const response = await fetchSupabase(url, { headers: supabaseHeaders() });
-  if (!response.ok) throw new Error(`Supabase NFT claim read failed: ${response.status} ${await response.text()}`);
-  const rows = await response.json();
-  return Array.isArray(rows) ? rows[0] || null : null;
-}
-
-async function fetchExistingNftClaim({ reportHash, address, receiver, username }) {
-  if (!hasSupabase()) return null;
-  const url = new URL(supabaseNftClaimsUrl());
-  url.searchParams.set("select", "*");
-  url.searchParams.set("limit", "1");
-  const clauses = [
-    `report_hash.eq.${reportHash}`,
-    `address.eq.${normalizedAddressKey(address)}`,
-    `receiver.eq.${normalizedAddressKey(receiver)}`
-  ];
-  const normalizedUsername = String(username || "").replace(/^@/, "").toLowerCase();
-  if (normalizedUsername) clauses.push(`username.eq.${normalizedUsername}`);
-  url.searchParams.set("or", `(${clauses.join(",")})`);
-  const response = await fetchSupabase(url, { headers: supabaseHeaders() });
-  if (!response.ok) throw new Error(`Supabase NFT claim lookup failed: ${response.status} ${await response.text()}`);
-  const rows = await response.json();
-  return Array.isArray(rows) ? rows[0] || null : null;
-}
-
-async function insertNftClaim(row) {
-  const response = await fetchSupabase(supabaseNftClaimsUrl(), {
-    method: "POST",
-    headers: supabaseHeaders({
-      "content-type": "application/json",
-      prefer: "return=representation"
-    }),
-    body: JSON.stringify(row)
-  });
-  if (response.status === 409) return null;
-  if (!response.ok) throw new Error(`Supabase NFT claim insert failed: ${response.status} ${await response.text()}`);
-  const rows = await response.json();
-  return Array.isArray(rows) ? rows[0] || row : row;
-}
-
-async function updateNftClaim(id, patch) {
-  const url = new URL(supabaseNftClaimsUrl());
-  url.searchParams.set("id", `eq.${id}`);
-  const response = await fetchSupabase(url, {
-    method: "PATCH",
-    headers: supabaseHeaders({
-      "content-type": "application/json",
-      prefer: "return=representation"
-    }),
-    body: JSON.stringify({ ...patch, updated_at: new Date().toISOString() })
-  });
-  if (!response.ok) throw new Error(`Supabase NFT claim update failed: ${response.status} ${await response.text()}`);
-  const rows = await response.json();
-  return Array.isArray(rows) ? rows[0] || null : null;
-}
-
-function nftClaimPublicPayload(row) {
-  if (!row) return null;
-  return {
-    id: row.id,
-    address: row.address,
-    receiver: row.receiver,
-    username: row.username,
-    handle: row.handle,
-    personality: row.personality,
-    rarityTier: row.rarity_tier,
-    rarityLabel: row.rarity_label,
-    metadataUrl: row.metadata_url,
-    imageUrl: row.image_url,
-    tokenId: row.token_id,
-    txHash: row.tx_hash,
-    status: row.status,
-    mintedAt: row.minted_at,
-    explorerUrl: row.tx_hash ? `https://sepolia.etherscan.io/tx/${row.tx_hash}` : null
-  };
-}
-
-async function mintNftClaim(row) {
-  const { Contract, JsonRpcProvider, Wallet, isAddress: ethersIsAddress } = await import("ethers");
-  if (!ethersIsAddress(SEPOLIA_NFT_CONTRACT_ADDRESS)) throw new Error("SEPOLIA_NFT_CONTRACT_ADDRESS is not configured.");
-  if (!SEPOLIA_MINTER_PRIVATE_KEY) throw new Error("SEPOLIA_MINTER_PRIVATE_KEY is not configured.");
-  const provider = new JsonRpcProvider(SEPOLIA_RPC_URL);
-  const wallet = new Wallet(SEPOLIA_MINTER_PRIVATE_KEY, provider);
-  const contract = new Contract(SEPOLIA_NFT_CONTRACT_ADDRESS, NFT_CONTRACT_ABI, wallet);
-  const tx = await contract.mintMedicalRecord(row.receiver, row.metadata_url, row.report_hash, row.rarity_tier);
-  const receipt = await tx.wait();
-  let tokenId = null;
-  for (const log of receipt.logs || []) {
-    try {
-      const parsed = contract.interface.parseLog(log);
-      if (parsed?.name === "MedicalRecordMinted") {
-        tokenId = Number(parsed.args.tokenId);
-        break;
-      }
-    } catch {
-      // Ignore logs from other contracts.
-    }
-  }
-  return {
-    token_id: tokenId,
-    tx_hash: receipt.hash,
-    status: "minted",
-    minted_at: new Date().toISOString()
-  };
-}
-
-async function submitNftClaim({ address, receiver, username, lang }) {
-  const normalizedSource = normalizeAddress(address);
-  const normalizedReceiver = normalizeAddress(receiver);
-  if (!isAddress(normalizedSource) || !isAddress(normalizedReceiver)) {
-    throw new Error(pickLocalized(lang, "请输入有效的钱包地址和 NFT 接收地址。", "Enter a valid wallet address and NFT receiver address."));
-  }
-  if (isSampleWallet(normalizedSource)) {
-    throw new Error(pickLocalized(lang, "样本钱包可以无限生成报告，但不能领取测试网 NFT。", "Sample wallets can generate unlimited reports, but cannot claim testnet NFTs."));
-  }
-  if (!NFT_CLAIM_ENABLED) {
-    throw new Error(pickLocalized(lang, "测试网 NFT 领取还没开放，等合约部署完成后再来复诊。", "Testnet NFT claims are not open yet. Check back after contract deployment."));
-  }
-  if (!hasSupabase()) {
-    throw new Error(pickLocalized(lang, "NFT 领取需要先配置 Supabase。", "NFT claims require Supabase configuration first."));
-  }
-
-  const profile = username ? await resolveXProfile(username) : null;
-  const report = await analyzeWallet(normalizedSource, lang);
-  const reportHash = reportHashForNft(report, profile?.username || username || "");
-  const existing = await fetchExistingNftClaim({
-    reportHash,
-    address: normalizedSource,
-    receiver: normalizedReceiver,
-    username: profile?.username || username || ""
-  });
-  if (existing) {
-    return { claim: nftClaimPublicPayload(existing), duplicate: true };
-  }
-
-  const claimId = nftClaimId(reportHash);
-  const inserted = await insertNftClaim(claimRowFromReport({
-    claimId,
-    reportHash,
-    report,
-    receiver: normalizedReceiver,
-    profile
-  }));
-  let row = inserted || await fetchExistingNftClaim({
-    reportHash,
-    address: normalizedSource,
-    receiver: normalizedReceiver,
-    username: profile?.username || username || ""
-  });
-  if (!row) throw new Error(pickLocalized(lang, "NFT 领取排队失败，请稍后重试。", "NFT claim queue failed. Try again later."));
-  if (row.status === "minted") return { claim: nftClaimPublicPayload(row), duplicate: true };
-
-  try {
-    row = await updateNftClaim(row.id, { status: "minting", error: null });
-    const minted = await mintNftClaim(row);
-    row = await updateNftClaim(row.id, minted);
-    return { claim: nftClaimPublicPayload(row), duplicate: false };
-  } catch (error) {
-    await updateNftClaim(row.id, { status: "failed", error: error.message || String(error) }).catch(() => {});
-    throw error;
-  }
-}
-
-function nftMetadataFromRow(row) {
-  const traits = row.mystic_traits && typeof row.mystic_traits === "object" ? row.mystic_traits : {};
-  const badges = Array.isArray(row.badges) ? row.badges : [];
-  return {
-    name: `Degen DNA Medical Record ${String(row.id || "").toUpperCase()}`,
-    description: "A Sepolia testnet commemorative medical-record NFT generated from a degendna.fun onchain personality report. Entertainment only. Not medical, psychological, investment, or financial advice.",
-    image: row.image_url || nftImageUrl(row.id),
-    external_url: SITE_URL,
-    attributes: [
-      { trait_type: "Diagnosis", value: row.personality },
-      { trait_type: "Rarity", value: row.rarity_label },
-      { trait_type: "Rarity Tier", value: row.rarity_tier },
-      { trait_type: "Degen Index", value: row.degen, max_value: 100 },
-      { trait_type: "Diamond Hand Index", value: row.diamond, max_value: 100 },
-      { trait_type: "Airdrop Radar", value: row.airdrop, max_value: 100 },
-      ...badges.slice(0, 3).map((badge, index) => ({ trait_type: `Badge ${index + 1}`, value: badge.name || String(badge) })),
-      ...Object.entries(traits).map(([key, value]) => ({ trait_type: key, value })),
-      { trait_type: "Season", value: "Season 0: Genesis Clinic" },
-      { trait_type: "Network", value: "Ethereum Sepolia" },
-      { trait_type: "Attending", value: "Stone" }
-    ]
-  };
-}
-
-function nftImageSvgLegacy(row) {
-  const accents = ["#9fb3c8", "#49d19d", "#5fb6ff", "#9a5cff", "#e8bd58", "#ff6d4c", "#e6f7ff"];
-  const accent = accents[Number(row.rarity_tier || 0)] || accents[0];
-  const traits = row.mystic_traits && typeof row.mystic_traits === "object" ? Object.values(row.mystic_traits).slice(0, 4) : [];
-  const badges = Array.isArray(row.badges) ? row.badges.slice(0, 3).map((badge) => badge.name || String(badge)) : [];
-  const title = htmlEscape(row.personality || "Onchain Adaptation Disorder");
-  const rarity = htmlEscape(row.rarity_label || "Common");
-  const verdict = htmlEscape(row.verdict || "Wallet status requires follow-up.");
-  const symptoms = [...badges, ...traits].slice(0, 5);
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1600" viewBox="0 0 1600 1600">
-  <defs>
-    <radialGradient id="g" cx="72%" cy="18%" r="82%"><stop offset="0" stop-color="${accent}" stop-opacity=".34"/><stop offset=".52" stop-color="#061316"/><stop offset="1" stop-color="#020405"/></radialGradient>
-    <linearGradient id="b" x1="0" x2="1"><stop stop-color="${accent}"/><stop offset=".54" stop-color="#f0d08a"/><stop offset="1" stop-color="#6de6ff"/></linearGradient>
-  </defs>
-  <rect width="1600" height="1600" fill="#020405"/>
-  <rect x="70" y="70" width="1460" height="1460" rx="86" fill="url(#g)" stroke="url(#b)" stroke-width="8"/>
-  <rect x="124" y="124" width="1352" height="1352" rx="48" fill="#071013" opacity=".92" stroke="#39515a" stroke-width="2"/>
-  <text x="190" y="198" fill="#e2c36e" font-family="Arial, sans-serif" font-size="34" letter-spacing="12">Degen DNA Medical Record</text>
-  <text x="190" y="276" fill="#f4f6f8" font-family="Arial, sans-serif" font-size="62" font-weight="900">链上精神科测试网病历</text>
-  <text x="190" y="334" fill="${accent}" font-family="Arial, sans-serif" font-size="36">Sepolia Testnet · Onchain Clinic</text>
-  <circle cx="1322" cy="238" r="58" fill="#0b171b" stroke="#9fb3c8" stroke-width="4"/>
-  <path d="M1274 238h32l16-38 24 78 22-48h50" fill="none" stroke="#9fb3c8" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
-  <rect x="190" y="430" width="760" height="420" rx="30" fill="#0a1719" stroke="${accent}" stroke-opacity=".72" stroke-width="3"/>
-  <text x="238" y="506" fill="${accent}" font-family="Arial, sans-serif" font-size="27" letter-spacing="8">PRIMARY DIAGNOSIS</text>
-  <foreignObject x="236" y="554" width="650" height="190"><div xmlns="http://www.w3.org/1999/xhtml" style="font:900 58px Arial,sans-serif;color:#f4f6f8;line-height:1.12">${title}</div></foreignObject>
-  <text x="238" y="775" fill="#9fb3c8" font-family="Arial, sans-serif" font-size="34">Degen ${Number(row.degen || 0)}/100 · Diamond ${Number(row.diamond || 0)}/100</text>
-  <rect x="1010" y="430" width="350" height="420" rx="30" fill="#061214" stroke="#23454c" stroke-width="3"/>
-  <circle cx="1185" cy="620" r="118" fill="none" stroke="${accent}" stroke-opacity=".52" stroke-width="3"/>
-  <path d="M1085 624c32-98 170-113 202-9 23 75-44 146-120 123-48-14-80-58-82-114z" fill="none" stroke="${accent}" stroke-width="8" opacity=".86"/>
-  <path d="M1074 620h218M1184 502v236M1108 548c56 48 110 48 160 0M1104 696c55-38 108-38 164 0" stroke="${accent}" stroke-width="3" opacity=".45"/>
-  <rect x="190" y="910" width="1170" height="178" rx="24" fill="#14110a" stroke="#e2bd64" stroke-width="4"/>
-  <text x="258" y="998" fill="#e2c36e" font-family="Arial, sans-serif" font-size="28" letter-spacing="8">RARITY CLASS</text>
-  <text x="258" y="1060" fill="${accent}" font-family="Arial, sans-serif" font-size="62" font-weight="900">Rarity: ${rarity}</text>
-  <rect x="190" y="1140" width="1170" height="150" rx="24" fill="#081517" stroke="#38585c" stroke-width="2"/>
-  <text x="238" y="1205" fill="${accent}" font-family="Arial, sans-serif" font-size="24" letter-spacing="7">SYMPTOM TAGS</text>
-  ${symptoms.map((tag, i) => `<rect x="${238 + (i % 3) * 330}" y="${1230 + Math.floor(i / 3) * 48}" width="288" height="34" rx="17" fill="#0d2526" stroke="${accent}" stroke-opacity=".7"/><text x="${258 + (i % 3) * 330}" y="${1254 + Math.floor(i / 3) * 48}" fill="#d8fff7" font-family="Arial, sans-serif" font-size="22">${htmlEscape(tag)}</text>`).join("")}
-  <foreignObject x="190" y="1320" width="880" height="90"><div xmlns="http://www.w3.org/1999/xhtml" style="font:700 30px Arial,sans-serif;color:#f4f6f8;line-height:1.25">${verdict}</div></foreignObject>
-  <text x="190" y="1455" fill="#9fb3c8" font-family="Arial, sans-serif" font-size="30">链上主治医生：石头</text>
-  <text x="1040" y="1455" fill="${accent}" font-family="Arial, sans-serif" font-size="32" font-weight="900">degendna.fun</text>
-</svg>`;
-}
-
-function nftImageSvg(row) {
-  const accents = ["#9fb3c8", "#49d19d", "#5fb6ff", "#9a5cff", "#e8bd58", "#ff6d4c", "#e6f7ff"];
-  const tier = Math.max(0, Math.min(NFT_TEMPLATE_FILES.length - 1, Number(row.rarity_tier || 0)));
-  const accent = accents[tier] || accents[0];
-  const template = nftTemplateDataUri(tier);
-  if (!template) return nftImageSvgLegacy(row);
-
-  const traits = row.mystic_traits && typeof row.mystic_traits === "object" ? Object.values(row.mystic_traits).slice(0, 4) : [];
-  const badges = Array.isArray(row.badges) ? row.badges.slice(0, 3).map((badge) => badge.name || String(badge)) : [];
-  const symptoms = [...badges, ...traits].slice(0, 5).map((item) => htmlEscape(String(item).slice(0, 24)));
-  const title = htmlEscape(row.personality || "Onchain Adaptation Disorder");
-  const rarity = htmlEscape(row.rarity_label || "Common");
-  const verdict = htmlEscape(row.verdict || "Wallet status requires follow-up.");
-  const id = htmlEscape(String(row.id || "DDNA-CLINIC-S0").toUpperCase());
-  const date = htmlEscape(new Date(row.created_at || Date.now()).toISOString().slice(0, 10));
-  const degen = Math.round(Number(row.degen || 0));
-  const diamond = Math.round(Number(row.diamond || 0));
-  const airdrop = Math.round(Number(row.airdrop || 0));
-  const supplyCap = NFT_RARITY_SUPPLY[tier] || NFT_RARITY_SUPPLY[0];
-  const tierLabel = htmlEscape((NFT_TEMPLATE_FILES[tier] || "common.png").replace(".png", "").toUpperCase());
-
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1600" viewBox="0 0 1600 1600">
-  <defs>
-    <filter id="softGlow"><feDropShadow dx="0" dy="0" stdDeviation="7" flood-color="${accent}" flood-opacity=".55"/></filter>
-    <style>
-      .tiny{font:700 25px Arial, sans-serif;letter-spacing:8px}
-      .label{font:800 28px Arial, sans-serif;letter-spacing:8px;color:${accent}}
-      .body{font:700 30px Arial, sans-serif;color:#d7e3e7;line-height:1.35}
-      .diagnosis{font:900 70px Arial, sans-serif;color:#f4f6f8;line-height:1.04;text-shadow:0 0 18px rgba(0,0,0,.9)}
-      .verdict{font:800 30px Arial, sans-serif;color:#eef8fb;line-height:1.25;text-shadow:0 0 16px rgba(0,0,0,.95)}
-      .pill{font:800 22px Arial, sans-serif;color:#dffff9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    </style>
-  </defs>
-  <rect width="1600" height="1600" fill="#020405"/>
-  <image href="${template}" x="0" y="0" width="1600" height="1600" preserveAspectRatio="xMidYMid slice"/>
-
-  <rect x="136" y="128" width="840" height="128" rx="26" fill="#020405" opacity=".42"/>
-  <text x="268" y="181" fill="#e2c36e" font-family="Arial, sans-serif" font-size="31" letter-spacing="12">Degen DNA Medical Record</text>
-  <foreignObject x="266" y="196" width="700" height="68"><div xmlns="http://www.w3.org/1999/xhtml" style="font:900 48px Arial,sans-serif;color:#f4f6f8;letter-spacing:2px">链上精神科测试网病历</div></foreignObject>
-  <text x="268" y="295" fill="${accent}" font-family="Arial, sans-serif" font-size="32" letter-spacing="4">Sepolia Testnet · Onchain Clinic</text>
-
-  <foreignObject x="252" y="382" width="600" height="70"><div xmlns="http://www.w3.org/1999/xhtml" class="label">PRIMARY DIAGNOSIS</div></foreignObject>
-  <foreignObject x="250" y="468" width="590" height="230"><div xmlns="http://www.w3.org/1999/xhtml" class="diagnosis">${title}</div></foreignObject>
-  <text x="250" y="738" fill="${accent}" font-family="Arial, sans-serif" font-size="30" letter-spacing="3">ICD-DN-${String(tier + 1).padStart(3, "0")}</text>
-  <foreignObject x="250" y="772" width="610" height="92"><div xmlns="http://www.w3.org/1999/xhtml" class="body">Degen ${degen}/100 · Diamond ${diamond}/100 · Airdrop ${airdrop}/100</div></foreignObject>
-
-  <foreignObject x="570" y="933" width="520" height="50"><div xmlns="http://www.w3.org/1999/xhtml" class="label" style="color:#e2c36e">RARITY CLASS · ${tierLabel}</div></foreignObject>
-  <foreignObject x="570" y="982" width="700" height="86"><div xmlns="http://www.w3.org/1999/xhtml" style="font:900 64px Georgia,serif;color:${accent};line-height:1;filter:drop-shadow(0 0 10px ${accent})">Rarity: ${rarity}</div></foreignObject>
-  <text x="570" y="1084" fill="#e2c36e" font-family="Arial, sans-serif" font-size="25" letter-spacing="2">Supply cap ${supplyCap} · Certified Onchain Record</text>
-
-  ${symptoms.map((tag, i) => `<foreignObject x="${260 + i * 244}" y="1196" width="210" height="48"><div xmlns="http://www.w3.org/1999/xhtml" class="pill" style="text-align:center">${tag}</div></foreignObject>`).join("")}
-
-  <foreignObject x="228" y="1340" width="430" height="78"><div xmlns="http://www.w3.org/1999/xhtml" class="tiny" style="color:${accent}">RECORD ID</div></foreignObject>
-  <foreignObject x="228" y="1384" width="430" height="55"><div xmlns="http://www.w3.org/1999/xhtml" style="font:800 30px Arial,sans-serif;color:#dce5e8;letter-spacing:2px">${id}</div></foreignObject>
-  <foreignObject x="682" y="1340" width="350" height="78"><div xmlns="http://www.w3.org/1999/xhtml" class="tiny" style="color:${accent}">ATTENDING DOCTOR</div></foreignObject>
-  <foreignObject x="682" y="1384" width="350" height="70"><div xmlns="http://www.w3.org/1999/xhtml" style="font:900 52px Arial,sans-serif;color:#f4f6f8">石头</div></foreignObject>
-  <foreignObject x="1080" y="1340" width="280" height="78"><div xmlns="http://www.w3.org/1999/xhtml" class="tiny" style="color:${accent}">DATE</div></foreignObject>
-  <text x="1080" y="1406" fill="#dce5e8" font-family="Arial, sans-serif" font-size="31" font-weight="800">${date}</text>
-  <foreignObject x="228" y="1450" width="1070" height="66"><div xmlns="http://www.w3.org/1999/xhtml" class="verdict">${verdict}</div></foreignObject>
-  <text x="420" y="1510" fill="${accent}" font-family="Arial, sans-serif" font-size="24" letter-spacing="5" filter="url(#softGlow)">degendna.fun · Ethereum Sepolia · Onchain Psychiatry</text>
-</svg>`;
-}
-
 async function safeChainResult(chain, task) {
   try {
     return await task();
@@ -4156,9 +3573,7 @@ async function safeChainResult(chain, task) {
       error: error.message || String(error),
       transactions: [],
       erc20Transfers: [],
-      nftTransfers: [],
       tokens: [],
-      nftTokens: [],
       errors: [error.message || String(error)]
     };
   }
@@ -4262,61 +3677,10 @@ async function handleApi(req, res, pathname, searchParams) {
       integrations: {
         xApi: Boolean(X_BEARER_TOKEN),
         supabase: hasSupabaseLeaderboard(),
-        nftClaims: NFT_CLAIM_ENABLED && hasSupabase() && Boolean(SEPOLIA_NFT_CONTRACT_ADDRESS),
         xiaojingAi: true
       },
       chains: [...BLOCKSCOUT_CHAINS.map((chain) => chain.name), BNB_CHAIN.name]
     });
-  }
-
-  if (pathname.startsWith("/api/nft/metadata/")) {
-    const id = decodeURIComponent(pathname.replace("/api/nft/metadata/", ""));
-    try {
-      const row = await fetchNftClaimByFilter({ id });
-      if (!row) return json(res, 404, { error: "NFT metadata not found" });
-      return json(res, 200, nftMetadataFromRow(row));
-    } catch (error) {
-      return json(res, 502, { error: error.message || "NFT metadata failed" });
-    }
-  }
-
-  if (pathname.startsWith("/api/nft/image/")) {
-    const id = decodeURIComponent(pathname.replace("/api/nft/image/", "").replace(/\.svg$/i, ""));
-    try {
-      const row = await fetchNftClaimByFilter({ id });
-      if (!row) return json(res, 404, { error: "NFT image not found" });
-      res.writeHead(200, {
-        "content-type": "image/svg+xml; charset=utf-8",
-        "cache-control": "public, max-age=3600"
-      });
-      res.end(nftImageSvg(row));
-      return;
-    } catch (error) {
-      return json(res, 502, { error: error.message || "NFT image failed" });
-    }
-  }
-
-  if (pathname === "/api/nft/claim") {
-    const lang = normalizeLang(searchParams.get("lang"));
-    if (req.method !== "POST") {
-      return json(res, 405, { error: "Method not allowed" });
-    }
-    const limited = rateLimit(req, "nft-claim", { limit: 5, windowMs: HOUR_MS });
-    if (!limited.ok) {
-      res.setHeader("retry-after", String(limited.retryAfter));
-      return json(res, 429, { error: pickLocalized(lang, RATE_LIMIT_MESSAGE_ZH, RATE_LIMIT_MESSAGE_EN), retryAfter: limited.retryAfter });
-    }
-    try {
-      const body = await readJsonBody(req);
-      return json(res, 200, await submitNftClaim({
-        address: body.address,
-        receiver: body.receiver,
-        username: body.username,
-        lang: normalizeLang(body.lang || lang)
-      }));
-    } catch (error) {
-      return json(res, 400, { error: error.message || pickLocalized(lang, "NFT 领取失败。", "NFT claim failed.") });
-    }
   }
 
   if (pathname === "/api/x-profile") {
@@ -4424,5 +3788,5 @@ const server = createServer(async (req, res) => {
 
 server.listen(port, host, () => {
   const shownHost = host === "0.0.0.0" ? "127.0.0.1" : host;
-  console.log(`DegenDNA running at http://${shownHost}:${port}`);
+  console.log(`DegenDNA running at http://${shownHost}:${server.address().port}`);
 });

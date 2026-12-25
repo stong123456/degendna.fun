@@ -8,7 +8,6 @@ node_modules
 dist
 **/dist
 artifacts
-artifacts-solc
 cache
 .vercel
 .netlify
@@ -21,7 +20,6 @@ server.err.log
 # The Node runtime serves the committed browser builds under public/.
 apps
 docs
-contracts
 tests
 supabase
 *.md

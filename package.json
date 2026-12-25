@@ -7,8 +7,6 @@
     "dev": "node server.mjs",
     "start": "NODE_ENV=production node server.mjs",
     "build:xiaojing": "npm --prefix apps/xiaojing-ai run build",
-    "compile:contracts": "node scripts/compile-contract.cjs",
-    "deploy:sepolia": "node scripts/deploy-sepolia.cjs",
     "test": "node --test tests/*.test.mjs",
     "audit:product": "node scripts/audit-product-lines.mjs",
     "check": "npm run test && npm run audit:product",
@@ -21,11 +19,5 @@
   },
   "dependencies": {
     "ethers": "^6.13.4"
-  },
-  "devDependencies": {
-    "@nomicfoundation/hardhat-ethers": "^3.0.6",
-    "@openzeppelin/contracts": "^5.0.2",
-    "hardhat": "^2.22.17",
-    "solc": "^0.8.24"
   }
 }

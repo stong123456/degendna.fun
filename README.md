@@ -27,7 +27,7 @@ DegenDNA 面向成年交易者和 Web3 创作者，提供交易风格小游戏�
 - **本机记录**。草稿、报告、心情和 Reset 记录都需主动保存。浏览器内的记录未加密，清除网站数据或更换设备可能导致丢失。可导出加密备份，恢复会在确认后整体替换这四类数据。
 - **可选账号**。邮箱链接用于登录和管理个人资料。登录不会同步或恢复自查记录，注销也不会清除本机记录。
 - **小镜 AI**。[小镜](https://degendna.fun/xiaojing/)仅在你点击读取后展示最近的自查报告。读取本身不会发送给模型。主动提交的对话会按所选模型配置处理，详见[接入说明](apps/xiaojing-ai/docs/INTEGRATION.md)。
-- **公开内容**。Play 卡片、钱包报告、排行榜和 NFT 不使用心理自查结果。公开版本只包含程序、题库、说明与工具。
+- **公开内容**。Play 卡片、钱包报告和排行榜 不使用心理自查结果。公开版本只包含程序、题库、说明与工具。
 
 ## 本地开发
 
@@ -58,4 +58,4 @@ npm run dev
 
 ## 维护资料
 
-[产品约定](docs/product-lines/PRODUCT.md) · [交易专题原题](docs/product-lines/QUESTION_BANK.md) · [解读审阅](docs/product-lines/RESULT-AUDIT.md) · [历史部署](docs/product-lines/DEPLOYMENT.md) · [钱包 API 与测试网合约](docs/wallet-services.md)
+[产品约定](docs/product-lines/PRODUCT.md) · [交易专题原题](docs/product-lines/QUESTION_BANK.md) · [解读审阅](docs/product-lines/RESULT-AUDIT.md) · [历史部署](docs/product-lines/DEPLOYMENT.md) · [钱包 API](docs/wallet-services.md)
