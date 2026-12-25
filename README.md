@@ -1,5 +1,7 @@
 # DegenDNA
 
+[正式版 v2.3.1](https://github.com/stong123456/degendna.fun/tree/v2.3.1) · [版本记录](CHANGELOG.md) · [TapeGit 源码](https://tapegit.com/repo.html?r=4.2.101) · [v2.4.0 交易习惯练习规划（未上线）](docs/product-lines/v2.4.0.md)
+
 DegenDNA 面向成年交易者和 Web3 创作者，提供交易风格小游戏、18 套原创自查和 7 个日常复盘工具。无需登录，自查在浏览器内完成，不提供诊断或投资建议。
 
 [打开网站](https://degendna.fun/) · [交易心理](https://degendna.fun/?page=trading) · [隐私与备份](https://degendna.fun/?page=privacy) · [安全支持](https://degendna.fun/?page=safety)
