@@ -2,7 +2,7 @@
   "format": "degendna-public-release-v1",
   "mode": "web",
   "productVersion": "2.4.0",
-  "sourceRevision": "public-files:d2fa14c6f13df536915c20496b153355cb894da0c1cb4dd98358797d0b1166dd",
+  "sourceRevision": "public-files:8983809c343cc427f57d8a77e1b9ca7076a9909558996f0ee1a1304f22f3732d",
   "interpretationVersion": "reflection-2.4-v5",
   "typeVersion": "types-20261016-v2",
   "stateVersion": "current-state-2.4-v2",
@@ -183,8 +183,8 @@
     },
     {
       "path": "/mental-lab/src/app.js",
-      "bytes": 49865,
-      "sha256": "5d4dc47bebaf060bb80876e12d081bb95b66f97ae9207726902112c0cc3c6eaa"
+      "bytes": 50563,
+      "sha256": "9456684500c8b6387abede5a675fb9a08bc52fc2ce9f7ad5a485fce2a6b9d1f3"
     },
     {
       "path": "/mental-lab/src/assessments.js",
@@ -207,6 +207,16 @@
       "sha256": "6124f4ab638a6d0cdefe1211b6c7738033df5eb259ee6431a5515c9c3ea759b3"
     },
     {
+      "path": "/mental-lab/src/habit-store.js",
+      "bytes": 7222,
+      "sha256": "4afd52eb2094edab67e56b207b3a8cfb6cc1932db60eebfe2262396fa1d030e1"
+    },
+    {
+      "path": "/mental-lab/src/habit-view.js",
+      "bytes": 18593,
+      "sha256": "009d99c09fb362a5c5109de9976f4752c3c971d95971c86b1795d8007ee8b073"
+    },
+    {
       "path": "/mental-lab/src/mental-guidance.js",
       "bytes": 9224,
       "sha256": "13bf7390350c108788cfb0f5d9a0cb82bc27b8a78a96edb468c48567d8811996"
@@ -223,8 +233,8 @@
     },
     {
       "path": "/mental-lab/src/privacy.js",
-      "bytes": 18664,
-      "sha256": "3bf337c07a4fe1288121ac856765f5ce9a11af929fcbb76a28968db24135c9b7"
+      "bytes": 20404,
+      "sha256": "9629435316b179aa61994be8689b9f3af5f2ed5341b3f01416658490257b82ed"
     },
     {
       "path": "/mental-lab/src/question-guide.js",
@@ -253,13 +263,13 @@
     },
     {
       "path": "/mental-lab/src/report-view.js",
-      "bytes": 17225,
-      "sha256": "ce4240687c2828f7ae0e0e33be1aa58729c7f2c50e14bc8dcfe1ca3bc9fb9a35"
+      "bytes": 17868,
+      "sha256": "fdda2078ad3b09256044e154e902437d04252d39fd895d2b804d71efaf9cc7e7"
     },
     {
       "path": "/mental-lab/src/reset.js",
-      "bytes": 11114,
-      "sha256": "11f8cd23811523f9e20fb9b5361befbea10dec0ad161c4d2c46438d41c608849"
+      "bytes": 11149,
+      "sha256": "1470744350783a7d280ec9a3706eee63ee5fd84a14ae04a63891afc421393703"
     },
     {
       "path": "/mental-lab/src/result-insights.js",
@@ -283,18 +293,18 @@
     },
     {
       "path": "/mental-lab/src/styles.css",
-      "bytes": 61451,
-      "sha256": "269844bca7be6524c1df2cd11bef8fd9ac9c30951de02231dc1552b466a51486"
+      "bytes": 69376,
+      "sha256": "421957bbd968121f620b30f0d9df7bfa69160196de8401dd88384ad99eb6ac19"
     },
     {
       "path": "/mental-lab/src/trading-guidance.js",
-      "bytes": 35879,
-      "sha256": "038a3ad517dd503f2a780f2f4a461a975f36c318512058ba6dd5c0bceb006d90"
+      "bytes": 39042,
+      "sha256": "7e0e6ae7aa6cdfe025970b2c19da7c8cd8a649d39e176ba27045ac32c6dcefd1"
     },
     {
       "path": "/mental-lab/src/trading-practice.js",
-      "bytes": 6110,
-      "sha256": "24fe586a964a9a5115bed7d007f76a49ef5fb181906674f5965bc1fbd3975bcf"
+      "bytes": 6304,
+      "sha256": "7b8d712abe02ab9de006218508f1a87b970431b9ca75da9c5d3781264213e251"
     },
     {
       "path": "/mental-lab/src/trading-topics.js",
@@ -317,5 +327,5 @@
       "sha256": "fc3ec2766fddfbe26905acbd3a46e2bad7a8f8ac7ef5f30e3707b5abb750cf9a"
     }
   ],
-  "releaseId": "ba9ed3a0edb3e6b39d971f2d26e76d380a20e508a56933a286d1a210930a056c"
+  "releaseId": "da51280bf443e0b9608def2a6530a621c07075d7aa2c3be3a4b0c7a47dc21223"
 }

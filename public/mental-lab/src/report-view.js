@@ -2,6 +2,7 @@ import { compareRecords, financialNote, financialRows, minimumAnswers, sources }
 import { humanizeReport } from './report-copy.js';
 import { currentState } from './current-state.js';
 import { resultInsights } from './result-insights.js';
+import { habitSuggestion, openHabitEditor } from './habit-view.js';
 import { actionCardText } from './report-guidance.js';
 import { recentType } from './recent-type.js';
 
@@ -151,6 +152,14 @@ export function reportView(el, raw, options) {
   const reminder = actionCardText(status);
   const leadGroup = result.domains.find(d => d.key === g?.key);
   const trading = g?.mode === 'trading';
+  const suggestion = habitSuggestion(g);
+  const planner = suggestion && el('div',{class:'habit-invite'},[
+    el('button',{class:'habit-main',onclick:()=>openHabitEditor(el,suggestion,()=>{
+      planner.replaceChildren(el('small',{role:'status'},'练习已保存，之后可从首页继续。' + (saved ? '' : '这份报告仍未保存。')),
+        el('button',{class:'habit-link',onclick:()=>options.openHabits()},'打开我的练习'));
+    },{report:true})},'设为我的练习'),
+    el('small',{},'可以改写动作，单独保存练习。')
+  ]);
   const remaining = result.totalItems - result.answered - result.skipped;
   const highlight = (d, label) => d ? jump('facet-' + d.key,
     `${label} · ${d.label}　${d.frequent || d.occasional} 项${d.frequent ? '较常出现' : '有时出现'} ↗`) : null;
@@ -224,6 +233,7 @@ export function reportView(el, raw, options) {
           jump('report-actions', trading ? '看示例，试着复盘 ↓' : '查看示例和回看方法 ↓'),
           trading && !g.limited ? el('button', {class:'practice-toggle', onclick:() => options.practice(result.id === 'trading' ? g.topic : result.id)}, '去交易改善练习') : null
         ]),
+        planner,
         trading && !saved && !g.limited ? el('small', {class:'leave-report'}, '离开会清除未保存的回答。可先下载下方的行动卡。') : null
       ]) : null,
       support || notices.length ? action('查看即时安全支持', () => setRoute('safety')) : null,

@@ -1,3 +1,4 @@
+import { HABIT_KEY, localDay, validateHabits, withHabitLock } from "./habit-store.js";
 import { localStore } from "./storage.js";
 import { assessmentMap, contextQuestions } from "./assessments.js";
 import { scoreAssessment, isAnswer } from "./scoring.js";
@@ -5,7 +6,7 @@ import { readMoodRecords, MOOD_KEY } from "./care-tools.js";
 import { readReset, RESET_KEY } from "./reset.js";
 export const REPORT_KEY = "degendna-mental-lab-records";
 export const DRAFT_KEY = "degendna-mental-lab-draft-v1";
-export const PRIVATE_KEYS = [REPORT_KEY, DRAFT_KEY, MOOD_KEY, RESET_KEY];
+export const PRIVATE_KEYS = [REPORT_KEY, DRAFT_KEY, MOOD_KEY, RESET_KEY, HABIT_KEY];
 const contextIds = new Set(contextQuestions.map((q) => q.id));
 export function safeContext(context = {}) {
   return Object.fromEntries(
@@ -68,11 +69,12 @@ export function privateSnapshot(storage) {
     if (raw !== null) {
       if (raw.length > 2500000) throw Error("单项记录过大，请先减少记录。");
       values[key] = JSON.parse(raw);
+      if (key === HABIT_KEY) validateHabits(values[key]);
     }
   }
   return {
     format: "degendna-private-backup",
-    version: 1,
+    version: 2,
     createdAt: new Date().toISOString(),
     values,
   };
@@ -82,14 +84,22 @@ export function validateBackup(data) {
   if (
     !data ||
     data.format !== "degendna-private-backup" ||
-    data.version !== 1 ||
-    !data.values ||
+    ![1,2].includes(data.version) ||
+    !data.values || Array.isArray(data.values) ||
+    (data.version === 1 && Object.hasOwn(data.values,HABIT_KEY)) ||
     typeof data.values !== "object" ||
     Object.keys(data.values).some((k) => !PRIVATE_KEYS.includes(k))
   )
     throw Error("备份格式或版本不支持。");
   const v = data.values,
     out = {};
+  if (v[HABIT_KEY] !== undefined) {
+    const habits = validateHabits(v[HABIT_KEY]);
+    const today = localDay();
+    if (habits.plans.some(p => p.from > today || p.to > today) || habits.events.some(e => e.day > today))
+      throw Error("练习日期晚于本机今天，请核对时区和日期后再恢复。");
+    out[HABIT_KEY] = habits;
+  }
   if (v[REPORT_KEY] !== undefined) {
     if (!Array.isArray(v[REPORT_KEY]) || v[REPORT_KEY].length > 100)
       throw Error("自查记录格式错误。");
@@ -261,12 +271,44 @@ export function downloadFile(name, text, type = "application/json") {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+const habitCount = value => value ? value.plans.length + ' 轮练习、' + value.events.length + ' 条执行记录' : '0 轮练习、0 条执行记录';
+const snapshotBefore = () => new Map(PRIVATE_KEYS.map(k=>[k,localStore.getItem(k)]));
+function currentHabits(raw) {
+  if (raw === null) return '本机没有练习记录。';
+  try { return '将替换本机的 ' + habitCount(validateHabits(JSON.parse(raw))) + '。'; }
+  catch { return '本机练习记录无法完整读取，继续替换会丢弃这些内容。'; }
+}
+
 export function privacyView(el, onClear) {
   const root = el("section", {});
   let message = "",
     busy = false,
     pendingRestore = null,
     pendingClear = false;
+  let before;
+  async function confirmChange(restore) {
+    if (busy || (restore ? !pendingRestore : !pendingClear)) return;
+    busy = true;
+    try {
+      await withHabitLock(()=>{
+        if (restore ? !pendingRestore : !pendingClear) return;
+        if (PRIVATE_KEYS.some(k => localStore.getItem(k) !== before.get(k)))
+          throw Error('本机数据已变化，未执行替换或清除。请重新核对。');
+        replacePrivateData(restore ? pendingRestore : {
+          format:'degendna-private-backup',version:2,values:{}
+        },localStore);
+        onClear();
+        message = restore ? '备份已恢复，可以前往本地记录、交易改善和 Reset 查看。' : '本机私密数据已清除。';
+      });
+    } catch (error) {
+      message = error.message || '操作未完成，请检查本机记录和浏览器权限。';
+    } finally {
+      busy = false;
+      pendingClear = false;
+      pendingRestore = null;
+      render();
+    }
+  }
   const render = () => {
     root.replaceChildren(
       el("header", { class: "workspace-head" }, [
@@ -275,7 +317,7 @@ export function privacyView(el, onClear) {
           el(
             "p",
             {},
-            "自查、草稿、心情和 Reset 记录只留在当前浏览器。此处没有云同步。",
+            "自查、草稿、心情、Reset 和交易练习只留在当前浏览器。此处没有云同步。",
           ),
         ]),
       ]),
@@ -330,7 +372,7 @@ export function privacyView(el, onClear) {
           el(
             "p",
             {},
-            "采用 AES-256-GCM；密码仅在本机用于加密，不会保存或上传。导出文件包含私密内容，请自行保管。",
+            "采用 AES-256-GCM。密码仅在本机用于加密，不会保存或上传。新版备份含交易练习，需要 v2.4.0 或以上版本恢复。",
           ),
           el("label", {}, [
             "备份密码（至少 12 个字符）",
@@ -356,6 +398,8 @@ export function privacyView(el, onClear) {
           onsubmit: async (e) => {
             e.preventDefault();
             if (busy) return;
+            pendingRestore = null;
+            pendingClear = false;
             const form = e.currentTarget,
               file = form.elements.backup.files[0],
               password = form.elements.password.value;
@@ -375,9 +419,10 @@ export function privacyView(el, onClear) {
               const counts = Object.entries(clean)
                 .map(
                   ([k, v]) =>
-                    `${k === REPORT_KEY ? "自查" : k === MOOD_KEY ? "心情" : k === RESET_KEY ? "工具" : "草稿"} ${Array.isArray(v) ? v.length : 1} 条`,
+                    k === HABIT_KEY ? habitCount(v) : `${k === REPORT_KEY ? "自查" : k === MOOD_KEY ? "心情" : k === RESET_KEY ? "工具" : "草稿"} ${Array.isArray(v) ? v.length : 1} 条`,
                 )
                 .join("，");
+              before = snapshotBefore();
               pendingRestore = data;
               pendingClear = false;
               message = `已校验：${counts || "空备份"}。请在下方确认是否替换。`;
@@ -426,7 +471,7 @@ export function privacyView(el, onClear) {
         el(
           "p",
           {},
-          "清除自查报告、续答草稿、心情和 Reset 记录，并丢弃当前未保存内容。主题偏好保留，已下载的文件需要你自行删除。",
+          "清除自查报告、续答草稿、心情、Reset 和交易练习记录，并丢弃当前未保存内容。主题偏好保留，已下载的文件需要你自行删除。",
         ),
         el(
           "button",
@@ -434,6 +479,8 @@ export function privacyView(el, onClear) {
             class: "secondary",
             disabled: busy,
             onclick: () => {
+              try { before = snapshotBefore(); }
+              catch { message = '无法读取本机记录，已取消清除。'; render(); return; }
               pendingClear = true;
               pendingRestore = null;
               message = "请在下方确认清除范围。尚未删除任何数据。";
@@ -457,26 +504,19 @@ export function privacyView(el, onClear) {
                 el(
                   "p",
                   {},
-                  "恢复将替换当前浏览器的自查、草稿、心情和 Reset 四类私密数据，备份中缺少的类别也会清空。建议先备份当前数据。",
+                  "恢复将替换自查、草稿、心情、Reset 和交易练习。缺少的类别也会清空。建议先备份当前数据。",
+                ),
+                el("p", {class:"habit-warning"},
+                  currentHabits(before.get(HABIT_KEY)) +
+                  (pendingRestore.version === 1 ? '旧版备份没有交易练习，继续恢复会清除现有练习。' :
+                    '恢复后将有 ' + habitCount(pendingRestore.values[HABIT_KEY]) + '。'),
                 ),
                 el(
                   "button",
                   {
                     class: "primary",
                     type: "button",
-                    onclick: () => {
-                      if (busy || !pendingRestore) return;
-                      try {
-                        replacePrivateData(pendingRestore, localStore);
-                        onClear();
-                        message = "备份已恢复，可以前往本地记录和 Reset 查看。";
-                        pendingRestore = null;
-                      } catch (error) {
-                        message =
-                          error.message || "恢复失败，已尝试保留原数据。";
-                      }
-                      render();
-                    },
+                    onclick: () => confirmChange(true),
                   },
                   "确认恢复并替换",
                 ),
@@ -507,29 +547,18 @@ export function privacyView(el, onClear) {
                 "aria-label": "确认清除私密数据",
               },
               [
-                el("h3", {}, "确认清除四类私密数据"),
+                el("h3", {}, "确认清除五类私密数据"),
                 el(
                   "p",
                   {},
-                  "此操作会永久删除本机自查报告、续答草稿、心情和 Reset 记录，并清空当前未保存内容。主题偏好保留，已下载文件不会删除。",
+                  "此操作会永久删除本机自查报告、续答草稿、心情、Reset、交易练习和全部执行记录，并清空当前未保存内容。主题偏好保留，已下载文件不会删除。",
                 ),
                 el(
                   "button",
                   {
                     class: "primary",
                     type: "button",
-                    onclick: () => {
-                      if (busy) return;
-                      try {
-                        for (const k of PRIVATE_KEYS) localStore.removeItem(k);
-                        onClear();
-                        message = "本机私密数据已清除。";
-                        pendingClear = false;
-                      } catch {
-                        message = "未能全部清除，请检查浏览器存储权限。";
-                      }
-                      render();
-                    },
+                    onclick: () => confirmChange(false),
                   },
                   "确认永久清除",
                 ),

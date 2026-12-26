@@ -71,6 +71,8 @@ for (const name of [
   "assessments.js",
   "trading-topics.js",
   "trading-practice.js",
+  "habit-store.js",
+  "habit-view.js",
   "scene-assessments.js",
   "report-copy.js",
   "recent-type.js",

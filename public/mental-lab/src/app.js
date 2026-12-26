@@ -1,3 +1,4 @@
+import { habitView, habitLinks, openHabitEditor } from './habit-view.js';
 import { recallGuide } from "./question-guide.js";
 import { reportView } from "./report-view.js";
 import { localStore } from "./storage.js";
@@ -15,7 +16,7 @@ import { clearCareMemory } from './care-tools.js';
 import { productBuild } from "./build-mode.js";
 import { versionView } from "./version.js";
 import { accountView } from "./account.js";
-const routes = ['account','version','home','about','library','trading','care','scenes','play','reset','privacy','records','safety','method'];
+const routes = ['habits','account','version','home','about','library','trading','care','scenes','play','reset','privacy','records','safety','method'];
 
 const storageKey = "degendna-mental-lab-records";
 const themeKey = "degendna-mental-lab-theme";
@@ -36,6 +37,7 @@ const state = {
   route: routes.includes(new URLSearchParams(location.search).get('page')) ? new URLSearchParams(location.search).get('page') : "home",
   activeAssessmentId: "fomo",
   practiceId: "fomo",
+  habitTab: 'today',
   resetTool: new URLSearchParams(location.search).get("tool") || "pause",
   answers: {},
   context: {},
@@ -163,7 +165,13 @@ function getActiveAssessment() {
 }
 
 function inTrading() {
-  return state.route === 'trading' || state.route === 'assessment' && isTrading(getActiveAssessment());
+  return state.route === 'habits' || state.route === 'trading' || state.route === 'assessment' && isTrading(getActiveAssessment());
+}
+
+function openHabits(tab = 'today') {
+  if (tab === 'new') return openHabitEditor(el,null,()=>openHabits());
+  state.habitTab = tab;
+  setRoute('habits');
 }
 
 function openPractice(id) {
@@ -258,14 +266,14 @@ function assessmentRail() {
 
 function statusRail() {
   if (state.route === 'assessment') return assessmentRail();
-  if (state.route === 'trading') return el('aside', {class:'status-panel'}, [
+  if (state.route === 'trading' || state.route === 'habits') return el('aside', {class:'status-panel'}, [
     el('section', {class:'status-card'}, [
       el('h2', {}, '一次练一个动作'),
-      el('ol', {class:'gentle-steps'}, ['选一个常遇到的情境', '试试自己能做到的动作', '用工具回顾当时的选择'].map(text => el('li', {}, text))),
+      el('ol', {class:'gentle-steps'}, ['选一个常遇到的情境', '留下一条做得到的约定', '遇到后记录，按情境回看'].map(text => el('li', {}, text))),
       el('button', {class:'text-action', onclick:()=>setRoute('reset')}, ['查看全部工具', icon('arrow-right')])
     ]),
     el('section', {class:'privacy-note'}, [
-      icon('lock-keyhole'), el('strong', {}, '选择留在本页'),
+      icon('lock-keyhole'), el('strong', {}, '主动保存才会留下记录'),
       el('span', {}, '练习不读取个人报告。自查和复盘需主动保存，记录只留在当前浏览器。'),
       el('button', {class:'text-action', onclick:()=>setRoute('privacy')}, ['隐私与备份', icon('arrow-right')])
     ])
@@ -345,6 +353,7 @@ function homeView() {
       ]),
       el("span", { class: "section-count" }, "01 / EXPLORE")
     ]),
+    habitLinks(el,icon,openHabits,'home'),
     el('section', {class:'product-lines', 'aria-label':'选择产品入口'}, [
       ['trading','TRADING','交易改善',tradingTopics.length + ' 个情境 · ' + (tradingTopics.length + 1) + ' 套自查'],
       ['library','MENTAL LAB','心理自测',mentalModules.length + ' 套心理与生活自查'],
@@ -675,7 +684,7 @@ function resultPanel(result) {
     previous, recordDate, focusSection, setRoute, tools: priority => recommendedTools(result, priority),
     saved: state.savedThisRun, error: state.storageError || state.recordsError,
     openTool, backToTrading: isTrading(assessmentMap[result.id]) ? () => openPractice(result.id) : null,
-    practice: openPractice,
+    practice: openPractice, openHabits,
     downloadCard: text => downloadFile('degendna-action.txt', text, 'text/plain;charset=utf-8'),
     edit: state.route !== 'assessment' ? null : () => {
       state.lastResult = null;
@@ -875,14 +884,17 @@ function routeView() {
   if (state.route === "external-ai" || state.route === "account" && productBuild.mode==='deweb') return shell([el('section',{class:'care-card'},[el('h2',{},state.route==='account'?'前往账号服务':'可选的链外 AI 服务'),el('p',{},'这个功能需要离开公开链上核心包，在 DegenDNA 正式域名使用。不会自动携带你的自查答案或本地记录；不同站点的本地存储彼此独立。'),el('a',{href:state.route==='account'?productBuild.accountPortal:productBuild.aiPortal,target:'_blank',rel:'noopener noreferrer'},'了解并前往正式网站')])]);
   if (state.route === "account") return shell([accountView(el,setRoute)]);
   if (state.route === 'play') return shell([playView(el)]);
-  if (state.route === 'reset') return shell([resetView(el,state.resetTool,()=>setRoute('safety'))]);
+  if (state.route === 'habits') return shell([habitView(el,icon,{tab:state.habitTab,openTool,setRoute,focusSection})]);
+  if (state.route === 'reset') return shell([resetView(el,state.resetTool,()=>setRoute('safety'),habitLinks(el,icon,openHabits,'reset'))]);
   if (state.route === 'privacy') return shell([privacyView(el,()=>{state.answers={};state.context={};state.lastResult=null;state.savedThisRun=false;state.practiceId='fomo';clearCareMemory();clearResetMemory();clearPlayMemory();})]);
   if (state.route === 'scenes') return libraryView('scenes');
   if (state.route === 'care') return shell([careTools(el, () => setRoute('safety'), () => setRoute('xiaojing'))]);
   if (state.route === "library") return libraryView();
   if (state.route === "trading") return shell([tradingView(el, icon, {
     selected: state.practiceId, select: id => { state.practiceId = id; },
-    start: id => selectAssessment(id, 'assessment'), openTool, setRoute
+    start: id => selectAssessment(id, 'assessment'), openTool, setRoute,
+    habitNav:habitLinks(el,icon,openHabits,'trading'),
+    plan:(topic,small)=>openHabitEditor(el,{topic,...practice[topic]},()=>openHabits(),{small})
   })]);
   if (state.route === "assessment") return assessmentView();
   if (state.route === "records") return recordsView();

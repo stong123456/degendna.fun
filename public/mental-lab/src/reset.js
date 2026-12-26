@@ -126,7 +126,7 @@ let resetMemory = {};
 export function clearResetMemory() {
   resetMemory = {};
 }
-export function resetView(el, toolId = "pause", onSafety = () => {}) {
+export function resetView(el, toolId = "pause", onSafety = () => {}, habitNav = null) {
   const root = el("section", { class: "reset-workspace" });
   let tool = resetTools.find((t) => t.id === toolId) || resetTools[0],
     values = ["", "", "", ""],
@@ -150,6 +150,7 @@ export function resetView(el, toolId = "pause", onSafety = () => {}) {
             el("p", {}, "选一个此刻用得上的工具。不打卡，不催促，也不评判。"),
           ]),
         ]),
+        habitNav,
         el(
           "div",
           { class: "journey-grid" },

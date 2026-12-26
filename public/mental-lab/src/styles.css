@@ -773,3 +773,116 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 #result .financial-item small { font-size:14px; line-height:1.7; color:color-mix(in srgb,var(--ink) 52%,var(--muted)); }
 #result .financial-item p { color:var(--ink); font-size:16px; line-height:1.7; }
 #result .financial-note { display:block; padding:10px 0; line-height:1.6; }
+
+/* Private trading practice. Content stays hidden until the user opens the card. */
+.habits, .habit-dialog { --read:color-mix(in srgb,var(--ink) 37%,var(--muted)); color:var(--ink); overflow-wrap:anywhere; }
+.habit-link,.habit-main,.habit-choice { min-height:44px; border-radius:8px; font-size:14px; line-height:1.55; }
+.habit-link { display:inline-flex; align-items:center; gap:7px; background:none; color:var(--trade); padding:6px 1px; text-align:left; }
+.habit-link:hover { text-decoration:underline; text-underline-offset:4px; }
+.habit-link .icon { width:17px; }
+.habit-remove { color:color-mix(in srgb,var(--red) 75%,var(--ink)); }
+.habit-main { color:var(--panel); padding:10px 18px; background:var(--trade); font-weight:600; }
+.habit-main:hover { filter:brightness(1.08); }
+.habit-links,.habit-row,.habit-controls,.habit-invite,.practice-tools,.habit-filter {
+  display:flex; flex-wrap:wrap; align-items:center; gap:4px 18px;
+}
+.habit-links,.habit-row,.habit-filter { justify-content:space-between; }
+.habit-links { margin:0 0 16px; padding:6px 16px; border-radius:10px; background:var(--trade-light); }
+.habit-links button { font-weight:600; }
+.habit-links button:only-child { width:100%; }
+.habit-links button:only-child .icon:last-child { margin-left:auto; }
+.practice-tools { justify-content:space-between; gap:4px 12px; }
+.practice-tools .habit-link { font-size:13px; font-weight:600; }
+.habit-invite { padding:10px 0; border-top:1px solid color-mix(in srgb,var(--trade) 15%,transparent); }
+#result .habit-invite small { font-weight:400; font-size:12px; color:color-mix(in srgb,var(--ink) 38%,var(--muted)); }
+.habit-dialog {
+  color-scheme:inherit; width:min(500px,calc(100vw - 28px)); padding:24px; max-height:90dvh;
+  border-radius:18px; border:1px solid var(--line); background:var(--panel); box-shadow:0 20px 80px #151a2440;
+}
+.habit-dialog::backdrop { background:#101a2459; backdrop-filter:blur(3px); }
+.habit-dialog h2 { font-size:20px; }
+.habit-dialog > .habit-link { float:right; }
+.habit-dialog > .habit-form { clear:both; padding-top:14px; }
+.habit-form { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
+.habit-form label { display:grid; gap:6px; font-size:14px; font-weight:600; min-width:0; }
+.habit-form > .habit-link { justify-self:start; margin:-6px 0; }
+.habit-form :is(textarea,select,input),.habit-filter select {
+  font:inherit; font-weight:400; font-size:15px; width:100%; line-height:1.65; padding:10px 12px; min-height:44px;
+  min-width:0; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--ink); resize:vertical;
+}
+.habit-form :is(textarea,input,select):focus-visible, .habit-filter select:focus-visible { outline:2px solid var(--trade); outline-offset:2px; }
+.habit-form .habit-controls > button { flex:auto; }
+.habit-try,.habit-warning,.habit-advice,.habit-result:not(:empty) {
+  font-size:14px; padding:12px 16px; border-radius:9px; background:var(--trade-light); color:var(--ink);
+}
+.habit-try p { margin:4px 0; font-size:14px; }
+.habit-try strong { font-size:16px; line-height:1.65; }
+.habit-warning { color:var(--ink); background:var(--subtle); }
+:is(.habits,.habit-dialog) [hidden],:is(.habits,.habit-dialog) p:empty,.habit-more:has(.habit-fields[hidden] + p:empty) { display:none; }
+:is(.habits,.habit-dialog) [role=alert] { color:color-mix(in srgb,var(--red) 65%,var(--ink)); font-size:14px; }
+:is(.habits,.habit-dialog) small { font-size:13px; color:var(--read); }
+.habits { scroll-margin:90px; }
+.habits:focus { outline:none; }
+.habits .workspace-head { align-items:center; padding-bottom:18px; }
+.habit-tabs { display:flex; gap:24px; border-bottom:1px solid var(--line); margin-bottom:18px; }
+.habit-tabs button { min-height:44px; font-size:15px; color:var(--read); border-bottom:2px solid transparent; padding:0 4px; }
+.habit-tabs [aria-pressed=true] { color:var(--trade); border-color:currentColor; font-weight:600; }
+.habit-card { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; padding:22px; margin:16px 0; border:1px solid var(--line); border-radius:16px; background:var(--panel); box-shadow:var(--shadow); }
+.habit-copy { background:linear-gradient(115deg,var(--trade-light),color-mix(in srgb,var(--trade-light) 56%,var(--panel))); padding:20px 22px; border-radius:12px; }
+.habit-copy strong { font-size:14px; color:var(--trade); }
+.habit-copy p { font-size:15px; color:var(--read); margin:18px 0 5px; white-space:pre-line; }
+.habit-copy h3 { font-size:clamp(18px,1.5vw,23px); font-weight:600; white-space:pre-line; }
+.habit-card .habit-controls { gap:6px 18px; }
+.habit-controls .habit-remove { margin-left:auto; }
+.habit-choices,.habit-counts { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
+.habit-choice { border:1px solid var(--line); background:var(--panel); padding:10px 5px; }
+.habit-choice:hover { border-color:var(--trade); }
+.habit-choice[aria-pressed=true] { color:var(--trade); border-color:var(--trade); font-weight:600; background:var(--trade-light); }
+.habit-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; padding:6px 0; }
+.habit-preview { font-size:14px; color:var(--trade); padding-top:6px; }
+.habit-filter { gap:8px; }
+.habit-filter select { width:auto; max-width:100%; font-size:13px; }
+.habit-week { display:grid; gap:14px; }
+.habit-days { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:7px; }
+.habit-days div { display:grid; gap:7px; text-align:center; background:var(--bg); padding:10px 0; border-radius:9px; color:var(--muted); }
+.habit-days .has-event { color:var(--trade); background:var(--trade-light); }
+.habit-days .is-today { box-shadow:inset 0 0 0 1px var(--trade); }
+.habit-days strong { font-size:19px; font-variant-numeric:tabular-nums; }
+.habit-counts div { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:8px; font-size:14px; color:var(--read); }
+.habit-counts strong { color:var(--ink); font-size:20px; }
+.habit-history { border-top:1px solid var(--line); }
+.habit-history summary { padding-top:16px; cursor:pointer; font-size:14px; font-weight:600; }
+.habit-history small,.habit-foot { display:block; margin:10px 0 0; }
+.habit-entry { display:flex; gap:12px; align-items:center; border-bottom:1px solid var(--line); padding:8px 0; }
+.habit-entry div { flex:1; }
+.habit-entry p { font-size:14px; color:var(--ink); }
+@media(max-width:680px) {
+  .habits .workspace-head { flex-direction:row; gap:6px; flex-wrap:wrap; padding:18px 0 12px; }
+  .habits .workspace-head h2 { font-size:21px; }
+  .habit-card,.habit-dialog { padding:15px; gap:12px; }
+  .habit-copy { padding:14px; }
+  .habit-copy p { margin-top:12px; font-size:14px; }
+  .habit-choices,.habit-counts { grid-template-columns:1fr 1fr; gap:8px; }
+  .habit-days { gap:4px; }
+  .habit-days small { font-size:11px; }
+  .habit-counts div { justify-content:space-between; padding:0 8px; }
+  .habit-form :is(textarea,select,input) { font-size:16px; padding:9px 7px; }
+  .habit-form .habit-controls,.habit-card .habit-controls { gap:6px 12px; }
+  .habit-dialog h2 { font-size:18px; }
+  .habit-link { font-size:13px; }
+  .habit-main { font-size:14px; padding:10px 12px; }
+  .habit-dialog .habit-controls > .habit-main { flex-basis:100%; }
+  .habit-invite { gap:5px 12px; }
+}
+@media(max-width:430px) {
+  .habit-fields { grid-template-columns:1fr; }
+  .habit-copy .habit-row small { font-size:12px; }
+  .habit-form h3 { font-size:16px; }
+  .habit-links { padding:4px 12px; gap:4px 12px; }
+  .habit-days small { font-size:10px; }
+}
+.habit-advice p,.habit-check p { color:var(--ink); font-size:14px; line-height:1.75; }
+.habit-advice p + p { margin-top:8px; padding-top:8px; border-top:1px solid color-mix(in srgb,var(--trade) 20%,transparent); }
+.habit-advice strong,.habit-check summary { color:var(--trade); }
+.habit-check summary { font-size:14px; cursor:pointer; line-height:1.7; }
+.habit-check p { margin-top:8px; }

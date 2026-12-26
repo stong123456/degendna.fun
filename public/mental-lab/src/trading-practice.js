@@ -63,7 +63,7 @@ export const practice = {
 
 export const isTrading = a => a.id === 'trading' || a.category === '交易专题';
 
-export function tradingView(el, icon, { selected, select, start, openTool, setRoute }) {
+export function tradingView(el, icon, { selected, select, start, openTool, setRoute, habitNav, plan }) {
   const buttons = new Map();
   const panel = el('article', {class: 'practice-card', id: 'practice-card'});
   const choices = el('div', {class: 'practice-choices', role: 'group', 'aria-label': '选择交易情境'},
@@ -95,7 +95,11 @@ export function tradingView(el, icon, { selected, select, start, openTool, setRo
       el('div', {'aria-live': 'polite', 'aria-atomic': 'true'}, [
         el('small', {}, '情境练习  /  ' + topic.title),
         el('h3', {}, step.cue),
-        el('div', {class: 'practice-step'}, [el('b', {}, '我可以先做什么'), instruction, toggle]),
+        el('div', {class: 'practice-step'}, [el('b', {}, '我可以先做什么'), instruction,
+          el('div',{class:'practice-tools'},[
+            toggle,
+            el('button',{class:'habit-link',onclick:()=>plan(id,smaller)},'设为我的练习')
+          ])]),
         step.note ? el('p', {class: 'practice-note'}, step.note) : null
       ]),
       el('div', {class: 'practice-actions'}, [
@@ -117,7 +121,7 @@ export function tradingView(el, icon, { selected, select, start, openTool, setRo
         '综合自查 · ' + full.items.length + ' 题', icon('arrow-up-right')
       ])
     ]),
-    choices, panel,
+    habitNav, choices, panel,
     el('button', {class: 'practice-link open-mental', onclick: () => setRoute('library')}, [
       icon('heart-pulse'),
       el('span', {}, [el('strong', {}, '心理自测'), el('small', {}, '睡眠、情绪、压力和生活中的关系')]),
