@@ -20,7 +20,8 @@ document.querySelector('#run').onclick=async(e)=>{
     const errors=[];f.contentWindow.addEventListener('error',e=>errors.push(e.message));f.contentWindow.addEventListener('unhandledrejection',e=>errors.push(String(e.reason)));
     const recordsBefore=f.contentWindow.localStorage.getItem('degendna-mental-lab-records');
     for(const scene of sceneAssessments)await run(scene.id,async()=>{
-      doc.querySelector('button[aria-label="生活场景"]').click();
+      doc.querySelector('button[aria-label="我的"]').click();
+      doc.querySelector('[data-destination="scenes"]').click();
       [...doc.querySelectorAll('.soft-module')].find(b=>b.textContent.includes(scene.title)).click();
       check(doc.querySelectorAll('.question-card').length===24,'Question count');check(doc.querySelectorAll('.question-group').length===6,'Group count');
       check(doc.querySelectorAll('.item-purpose').length===24,'Item explanations');
@@ -40,7 +41,8 @@ document.querySelector('#run').onclick=async(e)=>{
       doc.querySelector('.local-toggle input').click();press(doc,'生成回答画像');
     }
     await run('care',async()=>{
-      doc.querySelector('button[aria-label="日常照顾"]').click();check(!doc.querySelector('.care-consent input').checked,'Mood consent default');
+      doc.querySelector('button[aria-label="我的"]').click();
+      doc.querySelector('[data-destination="care"]').click();check(!doc.querySelector('.care-consent input').checked,'Mood consent default');
       const before=f.contentWindow.localStorage.getItem('degendna-mood-journal-v1');press(doc,'平静');press(doc,'记住此刻，不保存');
       check(before===f.contentWindow.localStorage.getItem('degendna-mood-journal-v1'),'Mood saved without consent');
       const textarea=doc.querySelector('textarea');textarea.value='本地验收的虚构记录 <script>plain text<\/script>';textarea.dispatchEvent(new Event('input',{bubbles:true}));

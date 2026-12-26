@@ -1,10 +1,12 @@
 # DegenDNA
 
-[正式版 v2.4.0](https://github.com/stong123456/degendna.fun/tree/v2.4.0) · [版本记录](CHANGELOG.md) · [TapeGit 源码](https://tapegit.com/repo.html?r=4.2.101) · [交易改善使用说明](docs/product-lines/v2.4.0.md)
+[正式版 v2.5.0](https://github.com/stong123456/degendna.fun/tree/v2.5.0) · [版本记录](CHANGELOG.md) · [TapeGit 源码](https://tapegit.com/repo.html?r=4.2.101) · [交易改善使用说明](docs/product-lines/v2.4.0.md)
 
 DegenDNA 帮助成年交易者回看自己做决定的过程，也为想了解睡眠、情绪、压力或生活变化的人提供独立的心理自测。无需登录，自查在浏览器内完成，不提供诊断或投资建议。
 
-**v2.4.0** 将交易改善和心理自测并列放在首页。两页合计 22 套原创自查、401 道题。报告从一次具体回答出发，给出优先处理的事、下一步和复盘方法。交易者可以在决定前快速检查当下状态，也可以保存一条练习，按情境回看近 7 天或 30 天。
+**v2.5.0** 可以从首页直接做 4 项交易前检查。22 套原创自查共 401 题，支持连续作答或每次只看一组。报告会列出触发建议的回答，并给出可以尝试的具体动作。已保存的练习可以按 7 天和 30 天回看。
+
+手机底栏有「首页」「交易改善」「自测」「小镜」「我的」。复盘、日常照顾、趣味风格、账号与隐私设置集中在[我的](https://degendna.fun/?page=me)。顶栏保留本地记录和安全支持。
 
 [打开网站](https://degendna.fun/) · [交易改善](https://degendna.fun/?page=trading) · [隐私与备份](https://degendna.fun/?page=privacy) · [安全支持](https://degendna.fun/?page=safety)
 

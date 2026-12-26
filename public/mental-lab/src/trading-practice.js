@@ -73,7 +73,14 @@ export function tradingView(el, icon, { selected, select, start, openTool, setRo
         const {label, icon: symbol} = practice[id];
         const button = el('button', {
           'aria-controls': 'practice-card', 'data-topic': id,
-          onclick: () => { select(id); show(id); }
+          onclick: () => {
+            select(id);
+            show(id);
+            // Keep the chosen situation in view alongside its response on compact screens.
+            if (panel.getBoundingClientRect().top > window.innerHeight - 200) {
+              choices.scrollIntoView({block:'start'});
+            }
+          }
         }, [icon(symbol), el('span', {}, label)]);
         buttons.set(id, button);
         return button;
@@ -93,7 +100,7 @@ export function tradingView(el, icon, { selected, select, start, openTool, setRo
     }}, '试个更小的动作');
     panel.replaceChildren(
       el('div', {'aria-live': 'polite', 'aria-atomic': 'true'}, [
-        el('small', {}, '情境练习  /  ' + topic.title),
+        el('small', {class:'topic-label'}, [icon(step.icon),topic.title]),
         el('h3', {}, step.cue),
         el('div', {class: 'practice-step'}, [el('b', {}, '我可以先做什么'), instruction,
           el('div',{class:'practice-tools'},[
@@ -121,12 +128,16 @@ export function tradingView(el, icon, { selected, select, start, openTool, setRo
         '综合自查 · ' + full.items.length + ' 题', icon('arrow-up-right')
       ])
     ]),
-    el('button',{class:'practice-link pretrade-start',onclick:()=>setRoute('pretrade')},[
-      icon('list-checks'),el('span',{},[
-        el('strong',{},'交易前检查'),el('small',{},'4 个问题，先看看是什么在催你行动')
-      ]),icon('arrow-right')
+    el('div',{class:'practice-desk'},[
+      el('button',{class:'pretrade-start',onclick:()=>setRoute('pretrade')},[
+        el('strong',{},[icon('list-checks'),'交易前检查']),
+        el('span',{},'4 个问题，先看看是什么在催你行动。'),
+        el('b',{},['开始检查',icon('arrow-right')])
+      ]),
+      habitNav
     ]),
-    habitNav, choices, panel,
+    el('h3',{class:'situations-title'},'选择交易情境'),
+    el('div',{class:'practice-split'},[choices,panel]),
     el('button', {class: 'practice-link open-mental', onclick: () => setRoute('library')}, [
       icon('heart-pulse'),
       el('span', {}, [el('strong', {}, '心理自测'), el('small', {}, '睡眠、情绪、压力和生活中的关系')]),

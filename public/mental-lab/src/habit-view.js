@@ -114,23 +114,43 @@ export function openHabitEditor(el, seed, onSaved, {small = false, report = fals
   dialog.showModal();
 }
 
+// Summary of saved activity only. A blank day does not describe execution quality.
+export function practiceActivity(el, {days,daily,total,activeDays}) {
+  const peak = Math.max(1,...daily.values());
+  return el('div',{class:'practice-activity'},[
+    el('p',{},total ? '近 7 天记录 ' + total + ' 次，分布在 ' + activeDays + ' 天。' : '近 7 天没有记录。没遇到时可以留空。'),
+    total ? el('ol',{'aria-label':'每天主动记录的次数'},days.map((day,i)=>{
+      const n = daily.get(day);
+      return el('li',{'aria-label':day + (n ? ' 记录 ' + n + ' 次' : ' 无记录')},[
+        el('span',{},n || '—'), el('i',{style:'--height:' + (n/peak*100) + '%'}),
+        el('small',{},i===6 ? '今天' : formatDay(day))
+      ]);
+    })) : null
+  ]);
+}
+
 export function habitLinks(el,icon,open,area) {
-  let current, history;
-  try {
-    const {data} = readHabits();
-    current = activePlan(data);
-    history = data.plans.length;
-  } catch {
+  let data;
+  try { data = readHabits().data; } catch {
     if (area === 'home') return null;
     return plain(el,'无法读取练习 · 查看处理方法',()=>open('today'));
   }
+  const current = activePlan(data);
+  const history = data.plans.length > 0;
   if (!current && area === 'home') return null;
-  if (!history && area === 'trading') return null;
-  return el('div',{class:'habit-links'},[
+  const trading = area === 'trading';
+  const links = el('div',{class:'habit-links'},[
     current ? plain(el,[icon('bookmark'),'继续练习',icon('arrow-right')],()=>open('today')) :
-      area === 'reset' ? plain(el,[icon('bookmark'),'挑一个交易练习'],()=>open('new')) : null,
+      plain(el,[icon('bookmark'),trading ? '选择练习' : '挑一个交易练习'],()=>open('new')),
     area !== 'home' && history ? plain(el,'练习回看 · 近 7 天',()=>open('week')) : null,
-    area === 'trading' && history ? plain(el,'30 天档案',()=>open('month')) : null
+    trading ? plain(el,'30 天档案',()=>open('month')) : null
+  ]);
+  if (!trading) return links;
+  return el('section',{class:'practice-summary'},[
+    el('h3',{},[icon('activity'),'我的交易练习']),
+    history ? practiceActivity(el,practiceWindow(data,7)) :
+      el('p',{},'选一个想改变的习惯。遇到时记一次，7 天后回看。'),
+    links
   ]);
 }
 
