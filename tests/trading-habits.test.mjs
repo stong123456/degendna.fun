@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HABIT_KEY, activePlan, lastSeven, localDay, readHabits, updateHabits, validateHabits, weekFor } from '../public/mental-lab/src/habit-store.js';
-import { habitSuggestion } from '../public/mental-lab/src/habit-view.js';
+import { HABIT_KEY, practiceWindow, activePlan, lastSeven, localDay, readHabits, updateHabits, validateHabits, weekFor } from '../public/mental-lab/src/habit-store.js';
+import { habitSuggestion, practiceActivity } from '../public/mental-lab/src/habit-view.js';
 import { assessmentMap, assessments } from '../public/mental-lab/src/assessments.js';
 import { practice, isTrading } from '../public/mental-lab/src/trading-practice.js';
 import { currentState } from '../public/mental-lab/src/current-state.js';
@@ -181,4 +181,18 @@ test('a failed final exercise write rolls back the other private categories',()=
   assert.throws(()=>replacePrivateData(incoming,blocked));
   assert.equal(s.getItem(REPORT_KEY),'[]');
   assert.equal(s.getItem(HABIT_KEY),before);
+});
+
+test('the trading desk reveals only recorded activity, with blanks distinct from execution outcomes', () => {
+  const el = (tag, attrs, children) => ({tag,attrs,children});
+  const data = {plans:[plan],events:[]};
+  const summary = () => practiceActivity(el, practiceWindow(data,7,day(10))).children;
+  assert.equal(summary()[1], null);
+  data.events = [entry, {...entry,id:'b',outcome:'missed'}, {...entry,id:'c',day:'2026-03-11'}];
+  const [label,chart] = summary();
+  assert.match(label.children,/记录 2 次，分布在 1 天/);
+  assert.equal(chart.children.length,7);
+  assert.equal(chart.children[2].attrs['aria-label'],'2026-03-06 记录 2 次');
+  assert.equal(chart.children[6].children[0].children,'—');
+  assert.doesNotMatch(JSON.stringify(chart),/怕错过|看原计划|missed|done/);
 });

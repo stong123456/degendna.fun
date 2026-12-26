@@ -132,7 +132,7 @@ export function reportView(el, raw, options) {
   const status = currentState(result);
   const profile = resultInsights(result);
   const exercise = profile.exercise;
-  const { saved, error, edit, recordDate, setRoute, focusSection } = options;
+  const { saved, error, edit, recordDate, setRoute, focusSection, icon } = options;
   const support = ['support-now', 'daily-impact', 'worsening', 'struggling', 'persistent'].includes(status.kind);
   const jump = (id, label) => el('a', {href: '#' + id, onclick: e => {
     e.preventDefault();
@@ -142,7 +142,7 @@ export function reportView(el, raw, options) {
   }}, label);
   const action = (label, onclick) => el('button', {class: 'secondary', onclick}, label);
   const section = (id, title, children) => el('section', {class: 'report-section', id, tabindex: '-1'}, [
-    el('h2', {}, title), ...children
+    el('h2', {}, [icon({'report-actions':'list-checks','report-evidence':'chart-no-axes-combined','report-files':'lock-keyhole'}[id]),title]), ...children
   ]);
   const notices = result.notices;
   const g = status.guidance;
@@ -213,9 +213,10 @@ export function reportView(el, raw, options) {
     el('div', {class: 'care-options'}, tools.map(t => action(t.title, () => options.openTool(t.id))))
   ]);
   return el('section', {id: 'result', tabindex: '-1', class: 'reflection-report', 'aria-label': '个人自查报告'}, [
-    el('header', {class: 'current-state', 'data-state': status.kind, 'data-guidance':g?.mode}, [
+    el('header', {class: 'current-state', 'data-state': status.kind, 'data-guidance':g?.mode, 'data-priority':support || notices.length ? 'support' : null}, [
       el('div', {class: 'report-meta'}, [
-        el('strong', {}, `${result.title} · ${result.scope}`), el('small', {}, recordDate(result.createdAt))
+        el('strong', {}, [icon('file-check-2'),`${result.title} · ${result.scope}`]),
+        el('small', {}, recordDate(result.createdAt))
       ]),
       specific ? el('strong', {class:'guide-label'}, g.limited ? '只看已答项目 · 暂不概括整体情况' :
         g.rare ? '这项发生较少 · 单独提醒' : trading ? '本次最值得改的一步' : '这次先照顾这一点') : null,
@@ -229,17 +230,22 @@ export function reportView(el, raw, options) {
       ...notices.map(n => noticeView(el,n,status)),
       showFirstStep ? el('article', {class: 'state-step first-action'}, [
         el('small', {}, trading ? '下次遇到时' : '先做这一步'), el('p', {}, status.steps[0].text),
+        planner,
         el('div',{class:'guide-links'},[
           jump('report-actions', trading ? '看示例，试着复盘 ↓' : '查看示例和回看方法 ↓'),
           trading && !g.limited ? el('button', {class:'practice-toggle', onclick:() => options.practice(result.id === 'trading' ? g.topic : result.id)}, '去交易改善练习') : null
         ]),
-        planner,
         trading && !saved && !g.limited ? el('small', {class:'leave-report'}, '离开会清除未保存的回答。可先下载下方的行动卡。') : null
       ]) : null,
       support || notices.length ? action('查看即时安全支持', () => setRoute('safety')) : null,
-      el('div', {class: 'answer-stats'}, [
+      el('section', {class:'response-overview','aria-label':'本次回答分布'}, [
+        el('div',{class:'response-meter','aria-hidden':'true'},
+          [result.answered,result.skipped,remaining].map(count=>
+            el('i',{style:'width:'+(100*count/result.totalItems)+'%'}))),
+        el('div', {class: 'answer-stats'}, [
         ['有效回答', `${result.answered}/${result.totalItems}`], ['主动跳过', result.skipped], ['尚未作答', remaining]
-      ].map(([label, n]) => el('span', {}, [el('small', {}, label), el('strong', {}, n)]))),
+      ].map(([label, n]) => el('span', {}, [el('small', {}, label), el('strong', {}, n)])))
+      ]),
       el('div', {class: 'reading-links', id: 'report-insights', tabindex: '-1'}, [
         leadGroup ? jump('facet-' + leadGroup.key, '核对原题 · ' + leadGroup.label + ' ↗') : highlight(profile.costs[0], '留意'),
         leadGroup?.kind !== 'resource' ? highlight(profile.strengths[0], '保留') : null

@@ -5,9 +5,9 @@ import { readFile, writeFile } from 'node:fs/promises';
 const names = `
   house chart-no-axes-combined brain circle-user-round file-check-2 sparkles leaf
   compass sprout messages-square book-open heart-handshake lock-keyhole shield-check heart
-  dna sun gem moon arrow-up-right arrow-right arrow-down-right clock-3
+  sun gem moon arrow-up-right arrow-right arrow-down-right clock-3
   users life-buoy list-checks smile scan-heart wind battery-charging hand-heart activity
-  newspaper wallet scale timer heart-pulse bookmark
+  newspaper wallet scale timer heart-pulse bookmark chevron-right
 `.trim().split(/\s+/).sort();
 const rows = names.map(name => {
   const key = name.replace(/(^|-)(\w)/g, (_, dash, letter) => letter.toUpperCase());
