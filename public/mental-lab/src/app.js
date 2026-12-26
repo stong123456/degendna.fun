@@ -1,23 +1,26 @@
+import { pretradeView } from './pretrade.js';
+import { iconNodes } from './icons.js';
+import { habitView, habitLinks, openHabitEditor } from './habit-view.js';
+import { recallGuide } from "./question-guide.js";
+import { reportView } from "./report-view.js";
 import { localStore } from "./storage.js";
 import { assessments, assessmentMap, responseScale, contextQuestions } from "./assessments.js";
-import { buildCompositeProfile, scoreAssessment, isCurrentRecord, compareRecords, chronologicalRecords, previousComparableRecord, sources } from "./scoring.js";
-import { humanizeReport } from "./report-copy.js";
-import { resultInsights } from "./result-insights.js";
+import { buildCompositeProfile, scoreAssessment, isCurrentRecord, chronologicalRecords, previousComparableRecord, sources } from "./scoring.js";
 import { privateReportText } from "./report-text.js";
-import { recentType } from "./recent-type.js";
 import { careTools } from "./care-tools.js";
 import { currentState } from "./current-state.js";
 import { tradingTopics, topicJourneys } from './trading-topics.js';
+import { isTrading, practice, tradingView } from './trading-practice.js';
 import { resetView, resetTools, clearResetMemory } from './reset.js';
 import { playView, clearPlayMemory } from './play.js';
-import { privacyView, writeDraft, readDraft, DRAFT_KEY, downloadFile, validateBackup, REPORT_KEY } from './privacy.js';
+import { privacyView, writeDraft, readDraft, DRAFT_KEY, downloadFile, rebuildReport, REPORT_KEY } from './privacy.js';
 import { clearCareMemory } from './care-tools.js';
 import { productBuild } from "./build-mode.js";
 import { versionView } from "./version.js";
 import { accountView } from "./account.js";
-const routes = ['account','version','home','about','library','trading','care','scenes','play','reset','privacy','records','safety','method'];
+const routes = ['pretrade','habits','account','version','home','about','library','trading','care','scenes','play','reset','privacy','records','safety','method'];
 
-const storageKey = "degendna-mental-lab-records";
+const storageKey = REPORT_KEY;
 const themeKey = "degendna-mental-lab-theme";
 const app = document.querySelector("#app");
 
@@ -35,6 +38,8 @@ const initialTheme = new URLSearchParams(location.search).get("theme") || readPr
 const state = {
   route: routes.includes(new URLSearchParams(location.search).get('page')) ? new URLSearchParams(location.search).get('page') : "home",
   activeAssessmentId: "fomo",
+  practiceId: "fomo",
+  habitTab: 'today',
   resetTool: new URLSearchParams(location.search).get("tool") || "pause",
   answers: {},
   context: {},
@@ -49,13 +54,13 @@ const state = {
 
 const navItems = [
   ["home", "首页", "house"],
+  ["trading", "交易改善", "chart-no-axes-combined"],
+  ["library", "心理自测", "brain"],
   ["account", "我的账号", "circle-user-round"],
   ["version", "核对解读版本", "file-check-2"],
   ["play", "Play 趣味风格", "sparkles"],
   ["reset", "Reset 缓冲工具", "leaf"],
-  ["library", "自测库", "layout-grid"],
   ["scenes", "生活场景", "compass"],
-  ["trading", "交易心理", "chart-no-axes-combined"],
   ["care", "日常照顾", "sprout"],
   ["xiaojing", "小镜 AI", "messages-square"],
   ["records", "本地记录", "book-open"],
@@ -66,7 +71,18 @@ const navItems = [
 ];
 
 function icon(name) {
-  return el("i", { "data-lucide": name, class: "icon", "aria-hidden": "true" });
+  function svgNode(tag, attrs) {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [key,value] of Object.entries(attrs)) node.setAttribute(key,value);
+    return node;
+  }
+  const svg = svgNode('svg', {
+    'data-lucide':name, class:'icon lucide lucide-' + name, 'aria-hidden':'true',
+    width:24, height:24, viewBox:'0 0 24 24', fill:'none', stroke:'currentColor',
+    'stroke-width':2, 'stroke-linecap':'round', 'stroke-linejoin':'round'
+  });
+  for (const [tag,attrs] of iconNodes[name]) svg.append(svgNode(tag,attrs));
+  return svg;
 }
 
 function el(tag, attrs = {}, children = []) {
@@ -75,6 +91,7 @@ function el(tag, attrs = {}, children = []) {
     if (key === "class") node.className = value;
     else if (key === "html") node.innerHTML = value;
     else if (key.startsWith("on") && typeof value === "function") node.addEventListener(key.slice(2).toLowerCase(), value);
+    else if (key.startsWith("aria-") && typeof value === "boolean") node.setAttribute(key, String(value));
     else if (value !== false && value !== null && value !== undefined) node.setAttribute(key, value === true ? "" : String(value));
   }
   for (const child of Array.isArray(children) ? children : [children]) {
@@ -87,31 +104,51 @@ function el(tag, attrs = {}, children = []) {
 function getRawRecords() {
   state.recordsError = "";
   try {
-    const rows=JSON.parse(localStore.getItem(storageKey)||'[]');
-    if(!Array.isArray(rows))throw Error('Invalid records');
-    return rows.slice(0,100);
+    const rows=JSON.parse(localStore.getItem(storageKey) ?? '[]');
+    if (!Array.isArray(rows) || rows.length > 100 || rows.some(row => !row || typeof row.title !== 'string')) throw Error('Invalid records');
+    return chronologicalRecords(rows);
   } catch {
     state.recordsError = "暂时无法读取本地记录，可能是浏览器限制或数据损坏。这不表示记录为空；请先检查浏览器权限或保留原始备份，不要急着清除数据。";
     return [];
   }
 }
 
-function getRecords() {
-  try {
-    const records = getRawRecords();
-    return Array.isArray(records) ? chronologicalRecords(records.slice(0,100).filter(record=>record&&typeof record.title==='string').map(record=>{
-      try {return validateBackup({format:'degendna-private-backup',version:1,values:{[REPORT_KEY]:[record]}})[REPORT_KEY][0];}
-      catch {return {id:typeof record.id==='string'?record.id:'unknown',title:record.title,createdAt:typeof record.createdAt==='string'?record.createdAt:'',legacy:true};}
-    })) : [];
-  } catch {
-    return [];
+// A synchronous render can ask for the same row in the list, report and rail.
+// Rebuild once from original evidence, and release references after rendering.
+let renderRecords;
+const recordSources = new WeakMap();
+function getRecords({latest=false, id}={}) {
+  const source = renderRecords ??= {rows:getRawRecords(), rebuilt:new Map()};
+  const records = [];
+  for (const row of source.rows) {
+    if (id && row.id!==id) continue;
+    if (latest && (!assessmentMap[row.id] ||
+        (state.route==='library' && isTrading(assessmentMap[row.id])))) continue;
+    if (!source.rebuilt.has(row)) {
+      let result;
+      try { result = rebuildReport(row); }
+      catch {
+        const damaged = !!assessmentMap[row.id] && row.version===assessmentMap[row.id].version;
+        result = {id:row.id,title:row.title,createdAt:row.createdAt,legacy:true,damaged};
+      }
+      source.rebuilt.set(row,result);
+      if (!latest && state.route==='records') recordSources.set(result,row);
+    }
+    const record = source.rebuilt.get(row);
+    if (!latest) records.push(record);
+    else if (!record.legacy) return record;
   }
+  return latest ? null : records;
 }
 
 function saveRecord(result) {
   if (!isCurrentRecord(result)) return false;
   const records = getRawRecords();
   if(state.recordsError){state.storageError="未能读取已有记录，为避免覆盖，暂未保存。本次报告仍可查看和导出。";return false;}
+  if (records.some(r => assessmentMap[r.id] && r.version===assessmentMap[r.id].version && !isCurrentRecord(r))) {
+    state.storageError = "已有报告的回答依据不完整，已暂停写入。请先备份并在本地记录中核对。";
+    return false;
+  }
   records.unshift(result);
   try {
     localStore.setItem(storageKey, JSON.stringify(records.slice(0, 100)));
@@ -125,6 +162,12 @@ function saveRecord(result) {
 function setRoute(route) {
   if (route === 'xiaojing' && productBuild.mode==='deweb') { state.route='external-ai';render();return; }
   if (route === 'xiaojing') { location.href = `/xiaojing/?theme=${state.theme}`; return; }
+  if (state.route === 'assessment' && state.lastResult) {
+    state.answers = {};
+    state.context = {};
+    state.saveLocal = false;
+    state.savedThisRun = false;
+  }
   state.route = route;
   const url = new URL(location.href);
   if (routes.includes(route) && route !== 'home') url.searchParams.set("page", route);
@@ -136,6 +179,7 @@ function setRoute(route) {
 }
 
 function selectAssessment(id, route = "home") {
+  if (assessmentMap[id]?.safetyOnly) return setRoute('safety');
   if (Object.keys(state.answers).length && !state.lastResult && !confirm('开始另一套自查会清空当前内存中的回答。已主动保存的草稿仍会保留。继续吗？')) return;
   state.activeAssessmentId = id;
   state.saveLocal = false;
@@ -144,12 +188,33 @@ function selectAssessment(id, route = "home") {
   state.lastResult = null;
   state.savedThisRun = false;
   state.storageError = "";
-  state.route = assessmentMap[id]?.safetyOnly ? "safety" : route;
+  state.route = route;
   render();
+  window.scrollTo(0, 0);
 }
 
 function getActiveAssessment() {
   return assessmentMap[state.activeAssessmentId] || assessments[0];
+}
+
+function inTrading() {
+  return state.route === 'pretrade' || state.route === 'habits' || state.route === 'trading' || state.route === 'assessment' && isTrading(getActiveAssessment());
+}
+
+function openHabits(tab = 'today') {
+  if (tab === 'new') return openHabitEditor(el,null,()=>openHabits());
+  state.habitTab = tab;
+  setRoute('habits');
+}
+
+function openPractice(id) {
+  if (practice[id]) state.practiceId = id;
+  setRoute('trading');
+}
+
+function openTool(id) {
+  state.resetTool = id;
+  setRoute('reset');
 }
 
 function shell(content) {
@@ -158,7 +223,7 @@ function shell(content) {
     sideIntro(),
     el("main", { class: "workspace", id: "main-content" }, [
       el("header", { class: "workspace-toolbar" }, [
-        el("span", { class: "breadcrumb" }, state.route === "play" ? "PLAY / 趣味探索" : state.route === "reset" ? "RESET / 给自己一点缓冲" : "MENTAL LAB / 个人觉察空间"), compactThemeSwitch(), el("button",{class:"ghost-action account-entry",onclick:()=>setRoute("account")},"注册 / 我的账号")
+        el("span", { class: "breadcrumb" }, inTrading() ? "TRADING / 交易改善" : state.route === "play" ? "PLAY / 趣味探索" : state.route === "reset" ? "RESET / 给自己一点缓冲" : "MENTAL LAB / 个人觉察空间"), compactThemeSwitch(), el("button",{class:"ghost-action account-entry",onclick:()=>setRoute("account")},"注册 / 我的账号")
       ]), ...content,
       el("footer", { class: "workspace-footer" }, [
         el("span", {}, "你不是账户余额，也不是一次交易结果。"),
@@ -170,14 +235,15 @@ function shell(content) {
 }
 
 function iconRail() {
+  const active = inTrading() ? "trading" : state.route;
   return el("aside", { class: "icon-rail", "aria-label": "快捷导航" }, [
     el("button", { class: "dna-logo", onclick: () => setRoute("home"), "aria-label": "DegenDNA" }, icon("dna")),
     el("nav", {}, navItems.map(([route, label, iconName]) =>
       el("button", {
-        class: `rail-button ${state.route === route ? "active" : ""}`,
+        class: `rail-button ${active === route ? "active" : ""}`,
         title: label,
         "aria-label": label,
-        "aria-current": state.route === route ? "page" : null,
+        "aria-current": active === route ? "page" : null,
         onclick: () => setRoute(route)
       }, [icon(iconName), el("span", { class: "nav-label" }, label)])
     )),
@@ -191,12 +257,12 @@ function sideIntro() {
     el("img", { class: "intro-art", src: `/mental-lab/assets/${state.theme}.png`, alt: "", "aria-hidden": "true" }),
     el("div", { class: "brand-lockup" }, [
       el("strong", {}, "DegenDNA"),
-      el("span", {}, "Mental Lab")
+      el("span", {}, inTrading() ? "Trading" : "Mental Lab")
     ]),
     el("section", { class: "intro-copy" }, [
-      el("span", { class: "intro-eyebrow" }, theme.label),
-      el("h1", {}, theme.heading),
-      el("p", {}, "照顾自己的开始，\n是愿意听听内心的声音。")
+      el("span", { class: "intro-eyebrow" }, inTrading() ? "TRADING PRACTICE" : theme.label),
+      el("h1", {}, inTrading() ? "做决定前，\n停一下。" : theme.heading),
+      el("p", {}, inTrading() ? "上次是什么让你改变了计划？\n这次想先做哪一步？" : "照顾自己的开始，\n是愿意听听内心的声音。")
     ]),
     el("button", { class: "safety-card", onclick: () => setRoute("safety") }, [
       el("span", { class: "soft-icon" }, icon("heart-handshake")),
@@ -209,9 +275,44 @@ function sideIntro() {
   ]);
 }
 
+function assessmentRail() {
+  const report = state.lastResult;
+  const assessment = getActiveAssessment();
+  const entries = report ? [
+    ['result', '本次概览'], ['report-evidence', '分组依据'], ['report-actions', '行动建议'],
+    ['report-review', '前后对照'], ['report-files', '保存与导出']
+  ] : [...assessment.domains.map((d, i) => ['group-' + i, d.label]), ['context', '生活影响与提交']];
+  return el('aside', {class: 'status-panel'}, [
+    el('nav', {class: 'status-card assessment-index', 'aria-label': report ? '报告目录' : '答题目录'}, [
+      el('small', {}, `${assessment.scope} · ${assessment.items.length} 题`),
+      el('h2', {}, assessment.title),
+      ...entries.map(([id, label]) => el('button', {
+        onclick: () => focusSection(document.getElementById(id))
+      }, [el('span', {}, label), icon('arrow-down-right')]))
+    ]),
+    el('section', {class: 'privacy-note'}, [
+      icon('lock-keyhole'), el('strong', {}, '仅在当前浏览器处理'),
+      el('span', {}, report ? '展开每一组可核对原题和回答。报告含私人信息，请谨慎保存。' :
+        '可以跳过没有经历的情境。离开前如需续答，可在题目末尾主动保存草稿。')
+    ])
+  ]);
+}
+
 function statusRail() {
-  const records = getRecords().filter(isCurrentRecord);
-  const latest = records[0];
+  if (state.route === 'assessment') return assessmentRail();
+  if (inTrading()) return el('aside', {class:'status-panel'}, [
+    el('section', {class:'status-card'}, [
+      el('h2', {}, '一次练一个动作'),
+      el('ol', {class:'gentle-steps'}, ['选一个常遇到的情境', '留下一条做得到的约定', '遇到后记录，按情境回看'].map(text => el('li', {}, text))),
+      el('button', {class:'text-action', onclick:()=>setRoute('reset')}, ['查看全部工具', icon('arrow-right')])
+    ]),
+    el('section', {class:'privacy-note'}, [
+      icon('lock-keyhole'), el('strong', {}, '主动保存才会留下记录'),
+      el('span', {}, '练习不读取个人报告。自查和复盘需主动保存，记录只留在当前浏览器。'),
+      el('button', {class:'text-action', onclick:()=>setRoute('privacy')}, ['隐私与备份', icon('arrow-right')])
+    ])
+  ]);
+  const latest = getRecords({latest:true});
   const dims = latest?.domains || [];
 
   return el("aside", { class: "status-panel" }, [
@@ -230,7 +331,7 @@ function statusRail() {
       ]),
       el("div", { class: "score-row" }, [
         el("div", {}, [
-          el("span", {}, latest ? latest.title : "还没有自测记录"),
+          el("span", {}, state.recordsError ? '本机记录暂时无法读取' : latest ? latest.title : state.route === 'library' ? '还没有心理自测记录' : '还没有自测记录'),
           el("strong", {}, latest ? "回答画像" : "从了解开始"),
           el("small", {}, latest ? `${latest.answered}/${latest.totalItems} 项有效回答` : "按照自己的节奏就好")
         ]),
@@ -243,7 +344,7 @@ function statusRail() {
         icon("leaf")
       ]),
       latest ? el("p", {}, "同模块、同版本、相同已答项目才作描述性回看。不把不同自测混成一个健康分数。") : el("p", {}, "留几分钟给自己。不必急着找到答案，也不用追求一个漂亮的分数。"),
-      el("button", { class: "text-action", onclick: () => selectAssessment("quick", "assessment") }, [el("span", {}, "做一次快速自查"), icon("arrow-right")])
+      el("button", { class: "text-action", onclick: () => selectAssessment(latest?.id || "quick", "assessment") }, [el("span", {}, latest ? "再做一次" + latest.title : "做一次快速自查"), icon("arrow-right")])
     ]),
     el("section", { class: "status-card" }, [
       el("h2", {}, dims.length ? "近期维度" : "在这里，你可以"),
@@ -268,28 +369,30 @@ function setTheme(theme) {
   document.querySelector(".product-shell").className = `product-shell theme-${theme}`;
   document.querySelector(".intro-panel").replaceWith(sideIntro());
   document.querySelector(".compact-themes").replaceWith(compactThemeSwitch());
-  window.lucide?.createIcons();
 }
 
 function homeView() {
   const active = getActiveAssessment();
-  const modules = ["fomo", "loss", "marketbound", "execution"].map((id) => assessmentMap[id]);
+  const modules = ["fomo", "loss", "quick", "sleep"].map((id) => assessmentMap[id]);
   return shell([
     el("section", { class: "workspace-head" }, [
       el("div", {}, [
         el("span", { class: "eyebrow" }, "SELF REFLECTION"),
         el("h2", {}, "今天，想先了解哪一面？"),
-        el("p", {}, "从一个小问题开始，慢慢看见最近的自己。")
+        el("p", {}, "无需登录。选一个入口，或从最近遇到的事开始。")
       ]),
       el("span", { class: "section-count" }, "01 / EXPLORE")
     ]),
+    habitLinks(el,icon,openHabits,'home'),
     el('section', {class:'product-lines', 'aria-label':'选择产品入口'}, [
-      ['play','PLAY','认识我的交易风格','8 个想象情境 · 娱乐结果可预览后下载'],
-      ['library','MENTAL LAB','看看最近的自己','私密原创自查 · 不公开 · 不绑定钱包'],
-      ['reset','RESET','给自己一点缓冲','记录、暂停、温和复盘 · 不计算健康总分']
-    ].map(([route,name,title,copy])=>el('button',{class:'product-line',onclick:()=>setRoute(route)},[el('small',{},name),el('h3',{},title),el('p',{},copy)]))),
+      ['trading','TRADING','交易改善',tradingTopics.length + ' 个情境 · ' + (tradingTopics.length + 1) + ' 套自查'],
+      ['library','MENTAL LAB','心理自测',mentalModules.length + ' 套心理与生活自查'],
+      ['play','PLAY','交易风格','8 题生成风格卡'],
+      ['reset','RESET','复盘工具','7 个工具 · 暂停与复盘']
+    ].map(([route,name,title,copy])=>el('button',{class:'product-line', 'data-entry':route, onclick:()=>setRoute(route)},[el('small',{},name),icon('arrow-up-right'),el('h3',{},title),el('p',{},copy)]))),
     draftBanner(),
     el('section',{class:'care-card'},[el('h3',{},'从最近的一件事开始'),el('div',{class:'journey-grid'},topicJourneys.map(j=>el('button',{class:'secondary',onclick:()=>selectAssessment(j.id,'assessment')},j.label)))]),
+    el("h3", {class: "preview-title"}, "选一套，试答第一题"),
     el("section", { class: "module-showcase" }, modules.map((module) => moduleTile(module, module.id === active.id))),
     previewQuestion(active)
   ]);
@@ -317,15 +420,16 @@ function moduleTile(module, active = false) {
     el("span", { class: "module-category" }, module.enTitle),
     el("h3", {}, ({trading: "交易心理自查", stress: "压力与恢复", mood: "情绪状态觉察", sleep: "睡眠与精力"})[module.id] || shortTitle(module.title)),
     el("p", {}, shortSubtitle(module)),
+    module.safetyOnly ? null : el("small", {class:"tile-scope"}, module.scope),
     el("div", { class: "tile-foot" }, [
-      el("span", {}, [icon("clock-3"), `约 ${module.minutes} 分钟`]),
+      el("span", {}, [icon("clock-3"), module.safetyOnly ? "随时查看" : `${module.items.length} 题 · 约 ${module.minutes} 分钟`]),
       el("b", {}, icon("arrow-up-right"))
     ])
   ]);
 }
 
 function moduleSymbol(id) {
-  return ({ trading: "chart-no-axes-combined", stress: "sprout", mood: "smile", sleep: "moon", quick: "scan-heart", anxiety: "wind", recovery: "battery-charging", support: "hand-heart", safety: "heart-handshake" })[id] || "activity";
+  return ({ fomo: "users", loss: "life-buoy", marketbound: "clock-3", execution: "list-checks", trading: "chart-no-axes-combined", stress: "sprout", mood: "smile", sleep: "moon", quick: "scan-heart", anxiety: "wind", recovery: "battery-charging", support: "hand-heart", safety: "heart-handshake" })[id] || "activity";
 }
 
 function shortTitle(title) {
@@ -383,43 +487,130 @@ function previewOption(option, item) {
   ]);
 }
 
+const mentalModules = assessments.filter(a => !a.safetyOnly && !isTrading(a));
+function libraryFilters(list) {
+  const categories = ['心理自测', '日常状态', '生活场景', '全部自查'];
+  const matches = (item, name) => {
+    if (name === '全部自查') return true;
+    if (isTrading(item)) return false;
+    if (name === '心理自测') return true;
+    return (item.category === '生活场景' ? '生活场景' : '日常状态') === name;
+  };
+  const buttons = categories.map((name, index) => el('button', {
+    'aria-pressed': String(!index), onclick: () => {
+      buttons.forEach((btn, i) => btn.setAttribute('aria-pressed', String(i === index)));
+      document.querySelectorAll('.library-grid .soft-module').forEach((tile, i) => {
+        tile.hidden = !list[i].safetyOnly && !matches(list[i], name);
+      });
+    }
+  }, `${name} ${list.filter(item => !item.safetyOnly && matches(item, name)).length}`));
+  return el('nav', {class: 'library-filters', 'aria-label': '按主题筛选自查'}, buttons);
+}
+
 function libraryView(filter = null) {
-  const list = filter === 'scenes' ? assessments.filter(item => item.category === '生活场景') : filter ? assessments.filter((item) => item.id === filter || filter === 'trading' && item.category === '交易专题') : assessments;
+  const list = filter === 'scenes' ? assessments.filter(item => item.category === '生活场景') : assessments;
   return shell([
     el("section", { class: "workspace-head" }, [
       el("div", {}, [
-        el("h2", {}, filter === 'scenes' ? '从生活里的一件事开始' : filter ? "交易心理自查" : "完整模块库"),
-        el("p", {}, filter === 'scenes' ? '六套原创自查，每套 24 题、6 个观察角度。工作、信息、行动、关系、自我评价和生活变化，可以分开慢慢了解。' : filter ? "观察行情、仓位、亏损、FOMO、睡眠和自我评价之间的关系。" : "从近期感受、交易习惯到六种生活场景，选择此刻最关心的一部分。无需一次做完。")
+        el("h2", {}, filter === 'scenes' ? '从生活里的一件事开始' : "心理自测"),
+        el("p", {}, filter === 'scenes' ? '六套原创自查，每套 24 题、6 个观察角度。工作、信息、行动、关系、自我评价和生活变化，可以分开慢慢了解。' : "从情绪、睡眠、压力或最近的一件事开始。无需交易经历，回答默认不保存。")
       ]),
       el("button", { class: "ghost-action", onclick: () => setRoute("method") }, "查看方法")
     ]),
-    el("section", { class: "library-grid" }, list.map((module) => moduleTile(module, module.id === state.activeAssessmentId)))
+    !filter ? libraryFilters(list) : null,
+    !filter ? el('button', {class:'library-trading', onclick:()=>setRoute('trading')}, [
+      '想了解交易习惯？前往交易改善', icon('arrow-up-right')
+    ]) : null,
+    el("section", { class: "library-grid" }, list.map(module => {
+      const tile = moduleTile(module, module.id === state.activeAssessmentId);
+      tile.hidden = !filter && isTrading(module);
+      return tile;
+    }))
   ]);
+}
+
+function focusSection(target) {
+  target?.focus({ preventScroll: true });
+  target?.scrollIntoView({ block: 'start' });
+}
+
+function progressTracker(assessment) {
+  const count = el('span', { role: 'status' });
+  const bar = el('span');
+  const groups = assessment.domains.map((domain, i) => el('option', { value: 'group-' + i }));
+  const picker = el('select', { 'aria-label': '跳到题组或提交区', onchange: () => {
+    focusSection(document.getElementById(picker.value));
+    picker.value = '';
+  } }, [
+    el('option', { value: '', disabled: true, selected: true }, '选择题组'),
+    ...groups, el('option', { value: 'context' }, '生活影响与提交')
+  ]);
+  const remaining = () => assessment.items.find(item => !Object.hasOwn(state.answers, item.id));
+  const next = el('button', { onclick: () => {
+    const item = remaining();
+    focusSection(document.getElementById(item ? 'card-' + item.id : 'context'));
+  } });
+  const submit = el('button', { class: 'primary', onclick: () => completeAssessment(assessment) });
+  function update() {
+    const total = assessment.items.length;
+    const visited = items => items.filter(item => Object.hasOwn(state.answers, item.id)).length;
+    const done = visited(assessment.items);
+    const skipped = assessment.items.filter(item => state.answers[item.id] === 'skip').length;
+    count.textContent = `有效 ${done - skipped} · 跳过 ${skipped} · 未答 ${total - done}`;
+    bar.style.width = `${100 * done / total}%`;
+    groups.forEach((option, i) => {
+      const {label, items} = assessment.domains[i];
+      option.textContent = `${i + 1}. ${label}（已选 ${visited(items)}/${items.length}）`;
+    });
+    next.textContent = done === total ? '前往提交' : '首道未答';
+    submit.disabled = !done;
+    submit.textContent = done === total ? '生成回答画像' : `查看已答 ${done} 题的结果`;
+  }
+  update();
+  const strip = el('nav', {class: 'answer-nav', 'aria-label': '答题进度与跳转'}, [
+    el('strong', {}, assessment.scope), count, picker, next,
+    el('div', {class: 'progress-line'}, bar)
+  ]);
+  return {strip, update, submit};
 }
 
 function assessmentView() {
   const assessment = getActiveAssessment();
   if (assessment.safetyOnly) return safetyView();
-  const answered = assessment.items.filter((item) => Object.hasOwn(state.answers, item.id)).length;
-  const progress = Math.round((answered / assessment.items.length) * 100);
+  const tracker = progressTracker(assessment);
+  let number = 0;
   return shell([
-    el("section", { class: `test-panel accent-${assessment.accent}` }, [
-      el("div", { class: "test-head" }, [
-        el("button", { class: "ghost-action", onclick: () => setRoute("library") }, "返回模块库"),
-        el("div", {}, [
-          el("h2", {}, assessment.title),
-          el("p", {}, `${assessment.scope} · ${assessment.items.length} 题 · 约 ${assessment.minutes} 分钟`)
-        ]),
-        el("div", { class: "round-progress" }, `${progress}%`)
+    el("section", { class: `test-panel accent-${assessment.accent}`, hidden: Boolean(state.lastResult) }, [
+      el('div', { class: 'test-head' }, [
+        isTrading(assessment)
+          ? el('button', { class: 'ghost-action', onclick: () => openPractice(assessment.id) }, '返回交易改善')
+          : el('button', { class: 'ghost-action', onclick: () => setRoute('library') }, '返回心理自测'),
+        el('div', {}, [
+          el('h2', {}, assessment.title),
+          el('p', {}, `${assessment.scope} · ${assessment.domains.length} 组 ${assessment.items.length} 题 · 约 ${assessment.minutes} 分钟`)
+        ])
       ]),
-      el("p", { class: "note-band" }, "适用于成年人自我观察，尚未经临床验证。请按指定时间内的真实体验回答；没有遇到相关情境、无法判断或不想回答时，可以跳过。频率不是能力或严重度。结果仅依据你提供的信息。"),
-      assessment.introduction ? el('p', {class:'note-band'}, assessment.introduction) : null,
-      safetyQuestion(),
-      el("div", { class: "progress-line" }, el("span", { style: `width:${progress}%` })),
-      el("div", { class: "questions" }, ['生活场景','交易专题'].includes(assessment.category) ? assessment.domains.flatMap((domain, groupIndex) => [
-        el('header', {class:'question-group'}, [el('h3', {}, `${groupIndex + 1} / ${assessment.domains.length} · ${domain.label}`), el('p', {}, domain.meaning)]),
-        ...domain.items.map((item, index) => questionCard(item, assessment.domains.slice(0,groupIndex).reduce((sum,d)=>sum+d.items.length,0) + index))
-      ]) : assessment.items.map((item, index) => questionCard(item, index))),
+      el('section', {class: 'recall-note'}, [
+        el('strong', {}, '作答前，先回想' + assessment.scope),
+        el('p', {}, recallGuide[assessment.id]),
+        el('p', {}, '按实际发生的频率选择。没遇到相应情境、无法判断或不想回答时，可以跳过。'),
+        el('details', {}, [el('summary', {}, '怎样区分“从不”和“跳过”？'),
+          el('p', {}, '有相应机会，但描述的事一次也没发生，选“从不”。没有相应机会，选“不适用 / 不愿回答”。跳过和留空都不计入频率。'),
+          el('p', {}, isTrading(assessment)
+            ? '例如，看到行情波动但从没因此改变计划，可选“从不”。期间没有看行情，则可以跳过相关题。'
+            : '例如，问到需要帮助时是否求助。如果曾需要帮助但一次都没开口，可选“从不”。如果这段时间没有这种需要，可以跳过。'),
+          assessment.introduction ? el('p', {}, assessment.introduction) : null
+        ]),
+        el('small', {}, '成人原创自查 · 尚未经临床验证 · 默认不保存')
+      ]),
+      safetyQuestion(), tracker.strip,
+      el('div', { class: 'questions' }, assessment.domains.flatMap((domain, i) => [
+        el('header', {class: 'question-group', id: 'group-' + i, tabindex: '-1'}, [
+          el('h3', {}, `${i + 1} / ${assessment.domains.length} · ${domain.label}`),
+          el('p', {}, domain.meaning)
+        ]),
+        ...domain.items.map(item => questionCard(item, number++, tracker.update))
+      ])),
       el('div',{class:'care-options'},[
         el('button',{class:'secondary',onclick:()=>{
           try { writeDraft(assessment.id,state.answers,state.context,localStore);state.storageError='草稿已主动保存在本机（未加密）。安全支持问题的回答不会保存。'; } catch {state.storageError='草稿未能保存，请检查浏览器存储权限。';}render();
@@ -433,19 +624,15 @@ function assessmentView() {
           el("input", { type: "checkbox", checked: state.saveLocal, onchange: (event) => { state.saveLocal = event.target.checked; } }),
           el("span", {}, "保存报告与回答依据到本地浏览器（共用设备请谨慎）")
         ]),
-        el("button", {
-          class: "primary",
-          disabled: answered === 0,
-          onclick: () => completeAssessment(assessment)
-        }, answered === assessment.items.length ? "生成回答画像" : `查看已答 ${answered} 题的结果`)
+        tracker.submit
       ])
     ]),
     state.lastResult ? resultPanel(state.lastResult) : null
   ]);
 }
 
-function questionCard(item, index) {
-  return el("fieldset", { class: "question-card" }, [
+function questionCard(item, index, update) {
+  return el("fieldset", { class: "question-card", id: "card-" + item.id, tabindex: "-1" }, [
     el("legend", { class: "question-title" }, [
       el("span", {}, String(index + 1).padStart(2, "0")),
       el("h3", {}, item.text)
@@ -458,11 +645,14 @@ function questionCard(item, index) {
           name: item.id,
           value: option.value,
           checked: state.answers[item.id] === option.value,
-          onchange: () => {
-            state.answers = { ...state.answers, [item.id]: option.value };
+          onchange: event => {
+            state.answers[item.id] = option.value;
             state.lastResult = null;
             state.savedThisRun = false;
-            render();
+            const row = event.target.closest(".scale-row");
+            row.querySelector(".selected")?.classList.remove("selected");
+            event.target.closest("label").classList.add("selected");
+            update();
           }
         }),
         el("span", {}, option.zh)
@@ -479,23 +669,27 @@ function safetyQuestion() {
       el("input", { type: "radio", name: "safety", value, checked: state.context.safety === value, onchange: () => {
         state.context.safety = value;
         state.lastResult = null;
-        if (value === "yes") { state.route = "safety"; state.answers = {}; try {localStore.removeItem(DRAFT_KEY);}catch{} }
-        render();
-        if (value === "yes") window.scrollTo(0, 0);
+        if (value === "yes") {
+          state.answers = {};
+          state.context = {};
+          state.saveLocal = false;
+          state.savedThisRun = false;
+          setRoute("safety");
+        }
       } }), label
     ])))
   ]);
 }
 
 function contextPanel() {
-  return el("section", { class: "context-panel" }, [
+  return el("section", { class: "context-panel", id: "context", tabindex: "-1" }, [
     el("h3", {}, "把回答放回生活里"),
     el("p", {}, "以下信息可选，不与频率回答相加。没有提供时，结果会保留判断。"),
     ...contextQuestions.map((question) => el("fieldset", { class: "context-question" }, [
       el("legend", {}, question.text),
       el("div", { class: "context-options" }, question.options.map(([value, label]) => el("label", {}, [
         el("input", { type: "radio", name: `context-${question.id}`, value, checked: state.context[question.id] === value, onchange: () => {
-          state.context[question.id] = value; state.lastResult = null; state.savedThisRun = false; render();
+          state.context[question.id] = value; state.lastResult = null; state.savedThisRun = false;
         } }), label
       ])))
     ]))
@@ -510,136 +704,43 @@ function completeAssessment(assessment) {
   state.storageError = "";
   state.savedThisRun = state.saveLocal ? saveRecord(result) : false;
   render();
-  requestAnimationFrame(() => document.querySelector("#result")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  requestAnimationFrame(() => focusSection(document.getElementById("result")));
 }
 
 function resultPanel(result) {
   if (!isCurrentRecord(result)) return el("p", {}, "旧版结果不作新版解释，请重新自查。旧记录仍保留在本地。" );
-  result = humanizeReport(result);
-  const status = currentState(result);
-  const leadWithSupport = ['support-now','daily-impact','worsening','specific-concern','struggling'].includes(status.kind);
-  const previous = previousComparableRecord(result, getRecords());
-  const comparison = previous ? compareRecords(result, previous) : [];
-  return el("section", { id: "result", class: "reflection-report", "aria-label": "多维回答报告" }, [
-    el("header", {class:'current-state', 'data-state':status.kind}, [
-      el("p", { class: "system-label" }, `${result.scope} · ${result.title} · 当前状态`),
-      el("h2", {}, status.title), el("p", {class:'state-description'}, status.description),
-      el('p', {class:'state-priority'}, `现在优先做什么：${status.priority}`),
-      el('details', {}, [el('summary', {}, '为什么得到这个结果？'), el('ul', {}, status.reasons.map(text=>el('li',{},text))), evidenceList(status.evidence)]),
-      ...status.caveats.map(text=>el('p',{class:'coverage-note'},text)),
-      el('p',{class:'coverage-note'},status.boundary)
-    ]),
-    el('nav',{class:'report-jumps','aria-label':'报告内容导航'},[
-      ['report-actions','行动建议'],['report-insights','优势与消耗'],['report-evidence','完整回答依据'],['report-review','前后回看']
-    ].map(([id,label])=>el('a',{href:'#'+id,onclick:e=>{e.preventDefault();const target=document.getElementById(id);target?.scrollIntoView({block:'start'});target?.focus({preventScroll:true});}},label))),
-    !leadWithSupport ? insightsPanel(result) : null,
-    el('div',{id:'report-actions',tabindex:'-1'},reportSection('接下来怎么改善：按这个顺序开始', status.steps.map(step=>el('article',{class:'state-step'},[el('small',{},step.when),el('h3',{},step.title),el('p',{},step.text)])))),
-    el('details',{class:'report-section'},[el('summary',{},'怎样知道调整有没有帮助？什么时候需要更多支持？'),el('p',{},status.checkpoint),el('p',{},status.escalation)]),
-    el('details', {class:'report-section'}, [el('summary',{},'回看本次回答摘要'),el('p',{class:'report-summary'},result.summary)]),
-    el("p", { class: "coverage-note" }, `你回答了 ${result.answered}/${result.totalItems} 题的发生频率，主动跳过 ${result.skipped} 题。这只是你最近生活的一小部分，不是对你的定义。`),
-    el("p", { class: "coverage-note" }, "这是一份帮助你了解自己的原创自查，不是诊断，尚未经临床验证。你的真实感受比这份文字更重要。"),
-    state.storageError ? el("p", { role: "alert" }, state.storageError) : null,
-    reportSection("先看看，你现在需要什么支持", [el("h3", {}, result.support.title), el("p", {}, result.support.text), el("details", {}, [el("summary", {}, "支持建议依据什么？"), el("ul", {}, result.support.reasons.map(reason=>el("li",{},reason)))]), el("button", { class: "secondary", onclick: () => setRoute("safety") }, "我现在需要即时支持")]),
-    ...result.notices.map((notice) => reportSection(notice.title, [el("p", {}, notice.text), evidenceList(notice.evidence)])),
-    reportSection('现在，可以直接打开一个小工具', [
-      el('p',{},'先选一个用得上的动作。工具不会自动接收你的自查答案；不想做也可以。'),
-      el('div',{class:'care-options'},recommendedTools(result).map(t=>el('button',{class:'secondary',onclick:()=>{state.resetTool=t.id;setRoute('reset');}},t.title)))
-    ]),
-    leadWithSupport ? insightsPanel(result) : null,
-    recentTypePanel(result),
-    ...result.warnings.map((text) => el("p", { class: "note-band" }, text)),
-    el('div',{id:'report-evidence',tabindex:'-1'},reportSection("01 / 从你愿意分享的事情说起", [el("p", {}, "下面既有让你费心的事，也有可能帮到你的事。回答还少的地方，我们先不猜。你可以只看现在最关心的一部分。"), ...result.domains.map(domainPanel)])),
-    reportSection("02 / 这些感受，怎样影响了你的生活", [el("dl", { class: "context-results" }, result.context.flatMap((entry) => [el("dt", {}, entry.question), el("dd", {}, entry.label)])), el("p", {}, "即使刚刚开始，只要已经让你难受，也值得找人聊聊。")]),
-    reportSection("03 / 有些事情，可以放在一起看看", result.patterns.length ? result.patterns.map((pattern) => el("article", {}, [el("h3", {}, pattern.title), el("p", {}, pattern.text), el("small", {}, `依据：${pattern.evidence.join("；")}。它们在同一段时间出现，不代表一件事造成了另一件事。`)])) : [el("p", {}, "本次没有按预设规则生成组合提示；这不说明这些体验之间没有联系。可以结合一次具体经历，看看它们是否在同一情境出现，不急着推断原因。")]),
-
-    el('div',{id:'report-review',tabindex:'-1'},reportSection("04 / 以后想回头看看时", [
-      el("p", {}, "你可以在适合本套观察期的时间再回头看看，也可以等自己想聊的时候再来。不用反复做题追求一个更好的结果。前后回答变了，可能和那几天的生活有关，不能只凭数字判断自己好转或变糟。"),
-      previous?el('p',{class:'note-band'},`比较日期：${recordDate(previous.createdAt)} → ${recordDate(result.createdAt)}。仅比较同模块、同版本、同观察期且有效回答项目相同的维度；未列出的维度不作比较。时间段可能重叠。`):null,
-      comparison.length ? el("ul", {}, comparison.map((entry) => el("li", {}, `${entry.label}：较常出现的条目 ${entry.previous}/${entry.total} → ${entry.current}/${entry.total}（${entry.kind === "resource" ? "资源" : "困扰"}）。`))) : el("p", {}, "现在还没有日期更早、版本和已答项目相符的记录可以一起看。不急，这次就从了解当下开始。")
-    ])),
-    el("details", { class: "report-section report-method" }, [el("summary", {}, "想了解这份结果是怎么来的？"),el("ul", {}, result.limitations.map((text) => el("li", {}, text))), el("p", {}, "以下资料支持内容审阅原则和求助边界，不代表这些机构认可或验证了本产品。"), el("ul", {}, sources.map((source) => el("li", {}, el("a", { href: source.url, target: "_blank", rel: "noopener noreferrer" }, source.title))))]),
-    el('div',{class:'care-options'},[
-      el('button',{class:'secondary',onclick:()=>downloadFile(`degendna-${result.id}-private.txt`, privateReportText(result),'text/plain;charset=utf-8')},'导出私密文字报告'),
-      !state.savedThisRun ? el('button',{class:'secondary',onclick:()=>{if(!confirm('将报告和回答依据保存在当前浏览器？本地没有加密，共用设备请谨慎。'))return;state.savedThisRun=saveRecord(result);render();}},'将这份报告保存到本机') : null
-    ]),
-    el("button", { class: "secondary", onclick: () => setRoute(state.savedThisRun ? "records" : "library") }, state.savedThisRun ? "已保存，查看本地记录" : "返回自测库")
-  ]);
-}
-
-function reportSection(title, children) {
-  return el("section", { class: "report-section" }, [el("h2", {}, title), ...children]);
-}
-
-function insightsPanel(result) {
-  const profile = resultInsights(result);
-  if (!profile) return null;
-  const card = (d) => el('article', {class:'insight-card', 'data-domain':d.key}, [
-    el('h4',{},d.humanTitle),el('p',{class:'insight-reading'},d.reading),el('p',{class:'insight-care'},d.care),
-    el('details',{},[el('summary',{},'看看依据，也核对这段话像不像我'),evidenceList(d.evidence),d.hypothesis?el('p',{},d.hypothesis):null]),
-    el('p',{},`${d.kind==='resource'?'这份力量，可以这样留住':'今天先试这一小步'}：${d.nextStep}`)
-  ]);
-  const exercise = profile.exercise;
-  return el('div',{id:'report-insights',tabindex:'-1'},reportSection('了解自己的不同侧面：优势、消耗与调整方向',[
-    el('p',{},'先看看有没有说中你的心事，再选一件今天做得到的小事。不贴近的理解，可以不接受。'),el('details',{class:'insight-boundary'},[el('summary',{},'这些理解怎么用'),el('p',{},profile.boundary)]),
-    el('div',{class:'insight-grid'},[
-      el('section',{},[el('h3',{},'值得留意的消耗与盲点'),...(profile.costs.length?profile.costs.map(card):[el('p',{},profile.costsEmpty)])]),
-      el('section',{},[el('h3',{},'已有优势与资源'),...(profile.strengths.length?profile.strengths.map(card):[el('p',{},profile.strengthsEmpty)])])
-    ]),
-    profile.bridge?el('p',{class:'note-band'},profile.bridge):null,
-    profile.unknown.length?el('p',{class:'note-band'},`暂不能概括：${profile.unknown.join('、')}。未答不会当作没有困难。`):null,
-    el('article',{class:'insight-exercise'},[
-      el('h3',{},exercise.matched?'从你的回答出发，选一个场景练习':'可选的一般场景练习'),
-      el('p',{},exercise.focus?`本次可先关注：${exercise.focus}。${exercise.firstStep}`:'个体信息还不足，以下是本模块的一般练习，不表示你一定存在这些问题。'),
-      el('h4',{},'怎么做'),el('p',{},exercise.exercise),el('p',{},exercise.example),
-      el('h4',{},'容易忽略的地方'),el('p',{},exercise.trap),
-      el('h4',{},'如何知道有没有帮助'),el('p',{},exercise.checkpoint),
-      el('p',{},`留给自己的问题：${exercise.question}`)
-    ]),el('small',{},`展示解读版本：${profile.version}；按当前规则整理本次原始回答，题库版本与保存日期见报告。`)
-  ].filter(Boolean)));
-}
-
-function recentTypePanel(result) {
-  const profile = recentType(result);
-  if (!profile) return null;
-  return el("section", { class: "report-section recent-type", "data-type-state": profile.state, "aria-label": "近期类型" }, [
-    el("p", { class: "system-label" }, `${result.title} · 近期类型`),
-    el("h2", {}, profile.state === "matched" ? `这段时间，你更接近：${profile.name}` : "先不急着用一个名字概括你"),
-    profile.code ? el("strong", { class: "type-code" }, profile.code) : null,
-    el("p", {}, profile.text),
-    profile.evidence ? el("details", {}, [el("summary", {}, "为什么出现这个类型？"), evidenceList(profile.evidence)]) : null,
-    profile.action ? el("p", {}, `可以试着做的一小步：${profile.action}`) : null,
-    profile.secondary ? el('section', {class:'type-secondary'}, [el('h3', {}, `另一个角度：${profile.secondary.name} · ${profile.secondary.code}`), el('p', {}, profile.secondary.text), el('details', {}, [el('summary', {}, '这个特点来自哪些回答？'), evidenceList(profile.secondary.evidence)])]) : null,
-    el('h3', {}, '不只看一个名字：分开看你的不同侧面'),
-    el('p', {}, '下面描述的是回答出现的频率。困难与支持可以并存，不相互加减，也不是能力排名。'),
-    el('div', {class:'facet-grid'}, (profile.facets || []).map(facet => el('article', {class:`facet-card ${facet.kind}`, 'data-facet':facet.key}, [
-      el('small', {}, facet.kind === 'resource' ? '已有的做法与支持' : '值得照顾的处境'), el('h3', {}, facet.humanTitle || facet.label), el('p', {}, facet.description),
-      el('details', {}, [el('summary', {}, `查看这方面的 ${facet.answered}/${facet.total} 个回答`), evidenceList(facet.evidence)])
-    ]))),
-    el("p", { class: "coverage-note" }, "这是近期回答的概括，会随生活变化，不是诊断。代号只是名字的编号，不是分数或排名。"),
-    el("details", {}, [el("summary", {}, "类型是怎么选出来的？"), el("p", {}, "每个模块单独匹配：至少回答四分之三的题目，相关内容也要回答充分，其中至少两题、且不少于一半选了经常或几乎总是。六套生活场景中，两个突出特点接近时可以并列组合；三个及以上接近时保留多面描述，不强选主类型。接近指较常回答的比例差小于 15 个百分点。这里是试行的整理规则，尚未经科学验证，不衡量人的价值或能力。")])
-  ]);
-}
-
-function evidenceList(evidence) {
-  return el("ul", { class: "answer-evidence" }, evidence.map((item) => el("li", {}, [el("span", {}, item.text), el("strong", {}, item.response)])));
-}
-
-function domainPanel(domain) {
-  return el("article", { class: `domain-report kind-${domain.kind}` }, [
-    el("div", { class: "domain-heading" }, [el("h3", {}, domain.humanTitle || domain.label), el("span", {}, domain.kind === "resource" ? "可能帮到你的事" : "值得照顾的感受")]),
-    el("p", { class: "domain-interpretation" }, domain.interpretation),domain.care?el("p",{class:"insight-care"},domain.care):null,
-    el("details", {}, [el("summary", {}, `看看我在这里怎么回答的（${domain.answered}/${domain.total}）`), el("div", { class: "frequency-distribution" }, [
-      el("span", {}, `从不 / 很少 ${domain.infrequent} 项`), el("span", {}, `有时 ${domain.occasional} 项`), el("span", {}, `经常 / 几乎总是 ${domain.frequent} 项`)
-    ]), evidenceList(domain.evidence)]),
-    el("p", {}, `今天先试这一小步：${domain.nextStep || domain.action}`),
-    el("p", {}, `如果愿意，可以想一想：${domain.reflection}`),
-    el("details", {}, [el("summary", {}, "这一部分还不能说明什么？"), el("p", {}, domain.limit)])
-  ]);
+  const previous = previousComparableRecord(result, getRecords({id:result.id}));
+  return reportView(el, result, {
+    previous, recordDate, focusSection, setRoute, tools: priority => recommendedTools(result, priority),
+    saved: state.savedThisRun, error: state.storageError || state.recordsError,
+    openTool, backToTrading: isTrading(assessmentMap[result.id]) ? () => openPractice(result.id) : null,
+    practice: openPractice, openHabits,
+    downloadCard: text => downloadFile('degendna-action.txt', text, 'text/plain;charset=utf-8'),
+    edit: state.route !== 'assessment' ? null : () => {
+      state.lastResult = null;
+      state.savedThisRun = false;
+      state.saveLocal = false;
+      state.storageError = '';
+      render();
+      const missing = getActiveAssessment().items.find(item => !Object.hasOwn(state.answers, item.id));
+      focusSection(document.getElementById(missing ? 'card-' + missing.id : 'group-0'));
+    },
+    download: () => downloadFile(`degendna-${result.id}-private.txt`, privateReportText(result), 'text/plain;charset=utf-8'),
+    save: () => {
+      if (!confirm('将报告和回答依据保存在当前浏览器？本地没有加密，共用设备请谨慎。')) return;
+      state.storageError = '';
+      state.savedThisRun = saveRecord(result);
+      render();
+      focusSection(document.getElementById('report-files'));
+    }
+  });
 }
 
 function recordsView() {
   const records = getRecords();
   const profile = buildCompositeProfile(records);
+  const damaged = records.filter(r=>r.damaged).length;
+  profile.legacyCount -= damaged;
   const modules = assessments.filter(a=>!a.safetyOnly && records.some(r=>r.id===a.id));
   if(state.recordsFilter!=='all'&&!modules.some(a=>a.id===state.recordsFilter))state.recordsFilter='all';
   const visible = records.filter(r=>state.recordsFilter==='all'||r.id===state.recordsFilter);
@@ -653,6 +754,7 @@ function recordsView() {
     ]),
     el("p", { class: "note-band" }, state.recordsError ? "记录数量暂不可读取，请先查看下方提示。现有数据不会被新报告覆盖。" : `已保存 ${profile.modules.length} 类新版自查。不计算跨模块健康总分。${profile.legacyCount ? `另有 ${profile.legacyCount} 条旧版记录，保留原始存储，不沿用其分级，也不混入新版比较。` : ""}`),
     state.recordsError ? el('p',{role:'alert'},state.recordsError) : null,
+    damaged ? el('p',{role:'alert'},damaged+' 份报告的回答依据不完整，已暂停写入。请保留原文件，核对后再单独删除或恢复有效备份。') : null,
     records.length ? el('div',{class:'records-toolbar'},[
       el('label',{},[el('span',{},'按测评筛选'),el('select',{'aria-label':'按测评筛选',onchange:e=>{state.recordsFilter=e.target.value;state.lastResult=null;render();document.querySelector('.records-toolbar select')?.focus({preventScroll:true});}},[
         el('option',{value:'all',selected:state.recordsFilter==='all'},`全部记录（${records.length}）`),
@@ -672,18 +774,34 @@ function recordDate(value) {
 }
 
 function recordCard(record) {
+  const current = !record.legacy;
+  const remove = () => {
+    if (!confirm('删除这份自查报告？此操作无法撤销。')) return;
+    try {
+      const records = getRawRecords();
+      if (state.recordsError) throw Error();
+      const source = recordSources.get(record);
+      const target = records.findIndex(r=>r.id===source.id && r.createdAt===source.createdAt &&
+        JSON.stringify(r)===JSON.stringify(source));
+      if (target<0) { alert('这份记录已变更，请重新核对。'); render(); return; }
+      records.splice(target,1);
+      localStore.setItem(storageKey,JSON.stringify(records));
+      state.lastResult=null;
+      render();
+    } catch { alert('删除失败，请检查浏览器存储权限。'); }
+  };
   return el("article", { class: "record-card" }, [
     el("div", {}, [
       el("h3", {}, record.title),
       el("p", {}, recordDate(record.createdAt)),
-      isCurrentRecord(record) ? el('p',{class:'record-state'},currentState(record).title) : null,
-      el("small", {}, isCurrentRecord(record) ? `${record.answered}/${record.totalItems} 项有效回答 · ${record.version}` : "旧版记录：解释模型已更换，不继续展示原分级")
+      current ? el('p',{class:'record-state'},currentState(record).title) : null,
+      el("small", {}, current ? `${record.answered}/${record.totalItems} 项有效回答 · ${record.version}` : record.damaged ? "回答依据不完整，未生成解读" : "旧版记录，保留原始数据")
     ]),
     el('div',{class:'record-actions'},[
-    isCurrentRecord(record) ? el("button", { class: "secondary", onclick: () => { state.lastResult = record; state.savedThisRun = true; render(); document.querySelector("#result")?.scrollIntoView({ block: "start" }); } }, "查看报告") : null,
-    isCurrentRecord(record) ? el('button',{class:'secondary',onclick:()=>selectAssessment(record.id,'assessment')},'同项复测') : null,
-    isCurrentRecord(record) ? el('button',{class:'secondary',onclick:()=>downloadFile(`degendna-${record.id}-private.txt`,privateReportText(record),'text/plain;charset=utf-8')},'导出这份') : null,
-    el('button',{class:'ghost-action',onclick:()=>{if(!confirm('删除这份自查报告？此操作无法撤销。'))return;try{const records=getRawRecords();if(state.recordsError)throw Error();const target=records.findIndex(r=>r?.createdAt===record.createdAt&&r?.id===record.id);if(target>=0)records.splice(target,1);localStore.setItem(storageKey,JSON.stringify(records));state.lastResult=null;render();}catch{alert('删除失败，请检查浏览器存储权限。');}}},'删除这份')
+    current ? el("button", { class: "secondary", onclick: () => { state.lastResult = record; state.storageError = ""; state.savedThisRun = true; render(); document.querySelector("#result")?.scrollIntoView({ block: "start" }); } }, "查看报告") : null,
+    current ? el('button',{class:'secondary',onclick:()=>selectAssessment(record.id,'assessment')},'同项复测') : null,
+    current ? el('button',{class:'secondary',onclick:()=>downloadFile(`degendna-${record.id}-private.txt`,privateReportText(record),'text/plain;charset=utf-8')},'导出这份') : null,
+    el('button',{class:'ghost-action',onclick:remove},'删除这份')
     ])
   ]);
 }
@@ -731,9 +849,9 @@ function aboutView() {
       el("p", { class: "system-label" }, "A NOTE FROM STONE / 写给来到这里的你"),
       el("h2", {}, "为什么我做 DegenDNA？"),
       el("p", { class: "about-lead" }, "市场会波动，钱包会回撤，人也要好好休息。"),
-      el("p", {}, "我是石头，DegenDNA 的创建者，也是链上照妖镜的主理人。我平时研究 AI Agent、自动交易、预测市场和链上数据，也喜欢用小工具观察市场、观察自己。"),
+      el("p", {}, "我是石头，DegenDNA 的创建者。我平时研究 AI Agent、自动交易、预测市场和链上数据，也喜欢用小工具观察市场、观察自己。"),
       el("h3", {}, "从看钱包，到看见钱包背后的人"),
-      el("p", {}, "链上照妖镜最初是一个用代码和抽象感对抗情绪低谷的加密实验。币圈里的盈亏、波动、错过机会和追高回撤，很容易把人的情绪越拉越紧。我想做一点有趣的东西，让大家能笑着看见自己的交易习惯，也记得好好爱自己。"),
+      el("p", {}, "DegenDNA 最初是一个用代码和抽象感对抗情绪低谷的加密实验。币圈里的盈亏、波动、错过机会和追高回撤，很容易把人的情绪越拉越紧。我想做一点有趣的东西，让大家能笑着看见自己的交易习惯，也记得好好爱自己。"),
       el("blockquote", {}, "它可以吐槽你的钱包，但不会定义你的人生。"),
       el("p", {}, "走到现在，我想把这份关心放得更近一些。除了交易，我们也会疲惫、睡不好、被压力推着走。于是有了 Mental Lab：留一块安静的地方，让你慢下来，听听自己最近的感受，看看身边还有哪些支持。"),
       el("h3", {}, "我希望你带走的，是对自己多一点理解"),
@@ -763,7 +881,7 @@ function methodView() {
       infoBlock("原创题库", "题目围绕情绪、焦虑、压力、睡眠、恢复力、社交支持、交易心理和安全信号自研，不复制标准量表原题。"),
       infoBlock("描述性多维报告", "不设健康总分或临床轻中重阈值。困扰与资源分开，解释能追溯到具体回答；生活影响、时间和变化独立呈现。内容组尚不是已验证的心理学分量表。"),
       infoBlock("安全优先", "任何频率的自伤想法都先提供支持，不预测危险高低。资金伤害和日间困倦单独提示，不能据此推断自伤。"),
-      infoBlock("隐私默认", "MVP 所有计算都在浏览器内完成。本地保存由用户手动选择，可一键清除。")
+      infoBlock("隐私默认", "自查在浏览器内完成。草稿和报告由你主动保存，登录账号不会同步它们。可在“隐私与备份”中加密导出，或确认后清除本机记录。")
     ]),
     el("section", { class: "split-section" }, [
       el("div", {}, [
@@ -795,8 +913,8 @@ function draftBanner() {
     el('button',{class:'secondary',onclick:()=>{state.activeAssessmentId=d.id;state.answers=d.answers;state.context=d.context;state.lastResult=null;state.saveLocal=false;state.savedThisRun=false;state.route='assessment';render();}},'继续这份草稿')
   ]);
 }
-function recommendedTools(result) {
-  const primary=assessmentMap[result.id]?.tool || topicJourneys.find(j=>j.id===result.id)?.tool || (result.id==='sleep'?'sleep':'daily');
+function recommendedTools(result, priority) {
+  const primary=priority || assessmentMap[result.id]?.tool || topicJourneys.find(j=>j.id===result.id)?.tool || (result.id==='sleep'?'sleep':'daily');
   return [...new Set([primary,'daily'])].map(id=>resetTools.find(t=>t.id===id)).filter(Boolean);
 }
 
@@ -805,8 +923,8 @@ function render() {
   const focusName = focus?.getAttribute("name");
   const focusValue = focus?.getAttribute("value");
   document.body.dataset.theme = state.theme;
-  app.replaceChildren(routeView());
-  window.lucide?.createIcons();
+  try { app.replaceChildren(routeView()); }
+  finally { renderRecords = undefined; }
   if (focusName) document.querySelector(`input[name="${CSS.escape(focusName)}"][value="${CSS.escape(focusValue || "")}"]`)?.focus({ preventScroll: true });
 }
 
@@ -815,12 +933,19 @@ function routeView() {
   if (state.route === "external-ai" || state.route === "account" && productBuild.mode==='deweb') return shell([el('section',{class:'care-card'},[el('h2',{},state.route==='account'?'前往账号服务':'可选的链外 AI 服务'),el('p',{},'这个功能需要离开公开链上核心包，在 DegenDNA 正式域名使用。不会自动携带你的自查答案或本地记录；不同站点的本地存储彼此独立。'),el('a',{href:state.route==='account'?productBuild.accountPortal:productBuild.aiPortal,target:'_blank',rel:'noopener noreferrer'},'了解并前往正式网站')])]);
   if (state.route === "account") return shell([accountView(el,setRoute)]);
   if (state.route === 'play') return shell([playView(el)]);
-  if (state.route === 'reset') return shell([resetView(el,state.resetTool,()=>setRoute('safety'))]);
-  if (state.route === 'privacy') return shell([privacyView(el,()=>{state.answers={};state.context={};state.lastResult=null;state.savedThisRun=false;clearCareMemory();clearResetMemory();clearPlayMemory();})]);
+  if (state.route === 'pretrade') return shell([pretradeView(el,{setRoute,openTool,openPractice,focusSection})]);
+  if (state.route === 'habits') return shell([habitView(el,icon,{tab:state.habitTab,openTool,setRoute,focusSection})]);
+  if (state.route === 'reset') return shell([resetView(el,state.resetTool,()=>setRoute('safety'),habitLinks(el,icon,openHabits,'reset'))]);
+  if (state.route === 'privacy') return shell([privacyView(el,()=>{state.answers={};state.context={};state.lastResult=null;state.savedThisRun=false;state.practiceId='fomo';clearCareMemory();clearResetMemory();clearPlayMemory();})]);
   if (state.route === 'scenes') return libraryView('scenes');
   if (state.route === 'care') return shell([careTools(el, () => setRoute('safety'), () => setRoute('xiaojing'))]);
   if (state.route === "library") return libraryView();
-  if (state.route === "trading") return libraryView("trading");
+  if (state.route === "trading") return shell([tradingView(el, icon, {
+    selected: state.practiceId, select: id => { state.practiceId = id; },
+    start: id => selectAssessment(id, 'assessment'), openTool, setRoute,
+    habitNav:habitLinks(el,icon,openHabits,'trading'),
+    plan:(topic,small)=>openHabitEditor(el,{topic,...practice[topic]},()=>openHabits(),{small})
+  })]);
   if (state.route === "assessment") return assessmentView();
   if (state.route === "records") return recordsView();
   if (state.route === "safety") return safetyView();

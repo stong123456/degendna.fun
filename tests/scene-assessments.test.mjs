@@ -56,6 +56,9 @@ test('mood journal rejects malformed storage and limits history without touching
   assert.deepEqual(readMoodRecords(storage),[]);
   map.set(MOOD_KEY,'broken'); assert.deepEqual(readMoodRecords(storage),[]);
   assert.throws(()=>saveMoodRecord({mood:'bogus'},storage));
+  assert.throws(()=>saveMoodRecord({version:1,id:'a',mood:'平静',note:'',at:new Date().toISOString()},storage));
+  assert.equal(map.get(MOOD_KEY),'broken');
+  map.delete(MOOD_KEY);
   for(let i=0;i<105;i++) saveMoodRecord({version:1,id:String(i),mood:'平静',note:'<script>plain text</script>',at:new Date().toISOString()},storage);
   assert.equal(readMoodRecords(storage).length,100); assert.equal(readMoodRecords(storage)[0].id,'104');
   assert.equal(map.get('degendna-mental-lab-records'),'preserve');

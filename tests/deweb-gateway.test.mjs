@@ -38,6 +38,13 @@ test('chain reader rejects inactive binding, wrong chain and missing safe blocks
  const iface=new Interface(['function isContainerLive(address) view returns(bool)']);
  const rpc=async(url,method,params)=>{if(method==='eth_chainId')return '0xc4';if(method==='eth_getBlockByNumber')return {number:published.block,hash:published.blockHash};if(method==='eth_getStorageAt'){const key=params[0]===cfg.binding?'binding':'registry';return '0x'+'0'.repeat(24)+cfg.implementations[key].slice(2);}if(method==='eth_call')return iface.encodeFunctionResult('isContainerLive',[false]);throw Error('unexpected call');};
  await assert.rejects(createChainReader(rpc).gate(),/not activated/);
+ const gateway = createDewebGateway({host, reader:createChainReader(rpc)});
+ const page=response(), status=response();
+ await gateway.handle(req(),page,'/');
+ assert.equal(page.code,503);
+ assert.match(page.body,/名称当前未激活/);
+ await gateway.handle(req(),status,'/.tape/status');
+ assert.equal(JSON.parse(status.body).error,'Container name is not activated');
  await assert.rejects(createChainReader(async()=> '0x38').gate(),/Wrong chain/);
  await assert.rejects(createChainReader(async(u,m)=>m==='eth_chainId'?'0xc4':null).gate(),/Safe height/);
 });
@@ -67,4 +74,29 @@ test('versioned snapshot loads its own manifest and receipt and rejects corrupte
  const files=await createChainReader(rpc,publication).snapshot();assert.equal(files.size,4);assert.ok(files.has('/'+directory+'/manifest.json'));assert.ok(files.has('/'+directory+'/deployment.json'));assert.equal(files.get('/index.html').bytes.toString(),'<h1>versioned</h1>');
  corrupt=true;await assert.rejects(createChainReader(rpc,publication).snapshot(),/bytes mismatch/);
  assert.throws(()=>createChainReader(rpc,{...publication,releaseDirectory:'release/../private'}),/Invalid pinned/);
+});
+
+test('temporary RPC errors clear after recovery without reloading verified files', async () => {
+  let time = 1, fail = false, reads = 0;
+  const source = reader(), snapshot = source.snapshot;
+  source.snapshot = async () => { reads++; return snapshot(); };
+  source.gate = async () => {
+    if (fail) throw Error('technical details');
+    return {activationVerified: true};
+  };
+  const gateway = createDewebGateway({host, reader:source, now:()=>time});
+  await gateway.warm();
+  time += 31000;
+  fail = true;
+  const page = response();
+  await gateway.handle(req(),page,'/');
+  assert.equal(page.code,503);
+  assert.match(page.body,/暂时无法完成链上核验/);
+  assert.doesNotMatch(page.body,/未激活|technical details/);
+  fail = false;
+  const status = response();
+  await gateway.handle(req(),status,'/.tape/status');
+  assert.equal(JSON.parse(status.body).ready,true);
+  assert.equal(JSON.parse(status.body).error,'');
+  assert.equal(reads,1);
 });

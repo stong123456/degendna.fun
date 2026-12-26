@@ -272,33 +272,21 @@ export function calculateWorkflowResult(workflowId, answers, toneMode = "clear")
   };
 }
 
-export function readWorkflowResults() {
-  try {
-    return JSON.parse(localStorage.getItem(WORKFLOW_STORAGE_KEY) || "[]");
-  } catch {
-    return [];
-  }
-}
-
-export function saveWorkflowResults(results) {
-  localStorage.setItem(WORKFLOW_STORAGE_KEY, JSON.stringify(results.slice(0, 50)));
-}
-
 export function deriveStatusCard(results, persona = "尚未接入") {
   const latest = results[0];
   if (!latest) {
     return {
       emotion: "待校准",
       persona,
-      trigger: "还没有今天的行为记录",
+      trigger: "还没有保存校准结果",
       action: "选择一个正在发生的交易情境",
       updatedAt: "尚未校准"
     };
   }
   return {
-    emotion: latest.score >= 70 ? "负荷偏高" : latest.score >= 45 ? "需要观察" : "相对稳定",
+    emotion: latest.workflowId==="review" ? "执行回顾" : latest.score >= 70 ? "负荷偏高" : latest.score >= 45 ? "需要观察" : "相对稳定",
     persona,
-    trigger: latest.metrics?.[0]?.value || latest.title,
+    trigger: latest.title,
     action: latest.action,
     updatedAt: new Intl.DateTimeFormat("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(latest.createdAt))
   };

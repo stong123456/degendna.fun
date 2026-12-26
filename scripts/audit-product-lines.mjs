@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import {
   assessments,
   assessmentMap,
@@ -9,6 +9,7 @@ import {
   topicJourneys,
 } from "../public/mental-lab/src/trading-topics.js";
 import { resetTools } from "../public/mental-lab/src/reset.js";
+import { recallGuide } from "../public/mental-lab/src/question-guide.js";
 const findings = [];
 const check = (name, fn) => {
   try {
@@ -19,12 +20,18 @@ const check = (name, fn) => {
   }
 };
 const live = assessments.filter((a) => !a.safetyOnly);
-check("18 original self-checks and 353 observation items", () => {
-  assert.equal(live.length, 18);
+check("22 original self-checks and 401 observation items", () => {
+  assert.equal(live.length, 22);
   assert.equal(
     live.reduce((n, a) => n + a.items.length, 0),
-    353,
+    401,
   );
+});
+check("every module has recall guidance and every item has a distinct explanation", () => {
+  assert.deepEqual(Object.keys(recallGuide).sort(), live.map(a => a.id).sort());
+  const notes = live.flatMap(a => a.items.map(i => i.observes));
+  assert.ok(notes.every(note => note && note.trim().length >= 12));
+  assert.equal(new Set(notes).size, notes.length);
 });
 check(
   "new topics have an explicit version, purpose, direction and next step for every item",
@@ -47,24 +54,11 @@ check("all eight user journeys resolve to existing tools", () => {
     assert.ok(resetTools.some((t) => t.id === j.tool));
   }
 });
-for (const name of [
-  "storage.js",
-  "app.js",
-  "play.js",
-  "reset.js",
-  "privacy.js",
-  "care-tools.js",
-  "scoring.js",
-  "assessments.js",
-  "trading-topics.js",
-  "scene-assessments.js",
-  "report-copy.js",
-  "recent-type.js",
-  "current-state.js",
-  "result-insights.js",
-  "report-text.js",
-  "build-mode.js",
-]) {
+// Check new frontend modules by default. Only these two use the network,
+// and their separate checks below cover the account and file-verification APIs.
+const moduleNames = await readdir(new URL("../public/mental-lab/src/",import.meta.url));
+for (const name of moduleNames.sort()) {
+  if (!name.endsWith(".js") || ["version.js","account.js"].includes(name)) continue;
   const source = await readFile(
     new URL(`../public/mental-lab/src/${name}`, import.meta.url),
     "utf8",

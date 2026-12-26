@@ -3,9 +3,13 @@ import { isCurrentRecord } from './scoring.js';
 import { plainFacet, plainIntros } from './plain-reflections.js';
 
 // Presentation rules only. No new trait score, clinical cut-off or saved-answer schema.
-export const insightVersion = 'reflection-20261022-v3';
+export const insightVersion = 'reflection-2.4-v5';
 const guide = (lens, exercise, example, trap, checkpoint, question) => ({ lens, exercise, example, trap, checkpoint, question });
 export const moduleGuides = {
+  signals: guide('从转发链条、不同意见、跟随行动和核查习惯看消息如何进入决定。', '选最近的一条群消息，写下最初出处、转发者的理解，以及你仍没有核实的一点。', '例如：原公告说正在讨论，有人说已经通过。我能找到讨论稿，还没看到正式结果。', '同一份截图被多人转发，独立出处仍可能只有一个。', '下一次读到转述时，看看自己能否分清原话、转述和猜测。', '如果隐藏转发次数和作者头像，哪些依据仍然站得住？'),
+  capital: guide('分开看多笔资金的占用、杠杆条款、必要支出与已经做过的核对。', '在自己的纸上列出近期必要开支和已承诺的用途，标出有重叠的地方。这里不需要填金额。', '例如：同一笔备用金同时出现在房租安排和平台资金计划中，先确认房租有没有着落。', '单个平台显示的可用数字可能没有考虑其他平台的占用和现实责任。', '看看下次能否找出一笔已有用途的资金，并核实必要支出是否有保障。', '哪项现实责任最需要先核对，遇到缺口时可以联系谁？'),
+  holding: guide('对照成本价、持有理由、退出后感受与当时能查到的依据。', '挑一次持仓复查，写下当时仍成立的一条依据和已经变化的一条条件，不确定的部分可以留白。', '例如：我原本只打算观察到公告日。公告延期了，当时还不知道新日期。', '事后才出现的走势图容易让人误以为自己当时本该知道答案。', '下次能否把原有理由、当时新增的信息和之后的结果分开说清？', '暂时看不到盈亏数字时，你会先核对当初的哪一项假设？'),
+  winning: guide('记录一次顺利结果后，信心、操作间隔、资金约定和复盘方式发生了什么变化。', '回看一次盈利，分别记下按计划完成的一步、出乎意料的一件事和下次仍想保留的检查。', '例如：我看过原始公告，但整个市场同时上涨超出了预期。下次仍想核对公告日期。', '一次顺利的结果可能让被省掉的步骤变得不显眼。', '观察下一次顺利之后，自己能否照常完成一项原有检查并保留休息。', '假如这次结果不同，你还愿意保留过程中的哪一步？'),
   quick: guide('把精力、情绪、日常恢复和支持空间分开看，了解最近的负担与支点。', '选最近一次最费力的时刻，写下事件、身体或情绪反应、需要的帮助，各一句。', '例如：消息堆积 → 很累、难集中 → 今天请人协助一件必要小事。', '别把疲惫直接解释为懒惰，也别因为仍能做事就忽略休息需要。', '看一件必要的生活任务是否更容易完成，以及有没有获得实际帮助。', '你现在最需要减少什么，又希望保留什么？'),
   mood: guide('区分情绪与兴趣、自我评价、行动难度以及恢复做法；状态不等于人的价值。', '把今天一件必要小事缩到能开始的第一步，同时准备一个可以联系的人。', '例如：“整理好生活”缩成“准备一份方便吃的食物”；做不到时请人协助。', '不要把低落变成“我就是消极的人”，也不用靠强迫自己开心证明好转。', '看基本生活是否更容易维持；难受持续、加重或影响生活时联系专业人员。', '哪些事情以前不费力、现在却很难？你希望别人具体帮哪一步？'),
   anxiety: guide('观察担心、反复确认或回避、身体紧张，以及你已有的调整方式。', '挑一个日常担心，分开写“已知事实”“尚不确定”“现在能做的一步”。', '例如：“还没收到回复”是事实，“对方一定不满意”是推测；可以先确认合理回复时间。', '重要安全检查仍需进行，不要把练习变成强行取消必要检查或独自面对危险。', '看担心出现后能否回到眼前的事；身体不适、持续困扰或功能受损时寻求评估。', '继续确认是在获得新事实，还是只让安心短暂延长？'),
@@ -56,15 +60,4 @@ export function resultInsights(result) {
       focus: costs[0]?.humanTitle || strengths[0]?.humanTitle || null,
       firstStep: costs[0]?.nextStep || strengths[0]?.nextStep || '如果愿意，从一次具体经历开始，描述发生了什么、当时的反应和需要；也可以保留空白。' },
     boundary: '下面试着理解你最近的经历，不是在读心、诊断或给性格定型。可能的原因请用自己的经历核对，不贴近的部分可以不接受；有支持，也仍然可以难受。' };
-}
-
-export function insightsText(result) {
-  const p = resultInsights(result);
-  if (!p) return [];
-  return [`解读版本：${p.version}`, p.lens, '已有优势与资源', ...(p.strengths.length ? p.strengths.flatMap(d => [d.humanTitle, d.reading, d.care, ...(d.hypothesis ? [d.hypothesis] : []), ...d.evidence.map(e => `依据：${e.text}：${e.response}`), `保留方式：${d.nextStep}`]) : [p.strengthsEmpty]),
-    '值得留意的消耗与盲点', ...(p.costs.length ? p.costs.flatMap(d => [d.humanTitle, d.reading, d.care, ...(d.hypothesis ? [d.hypothesis] : []), ...d.evidence.map(e => `依据：${e.text}：${e.response}`), `可尝试：${d.nextStep}`]) : [p.costsEmpty]),
-    ...(p.bridge ? [p.bridge] : []),
-    ...(p.unknown.length ? [`暂不能概括：${p.unknown.join('、')}`] : []),
-    p.exercise.matched ? '与你的回答对应的一步' : '可选的一般场景练习（尚无足够个体依据）', p.exercise.firstStep,
-    p.exercise.exercise, p.exercise.example, `容易忽略：${p.exercise.trap}`, `回看标准：${p.exercise.checkpoint}`, `反思问题：${p.exercise.question}`, p.boundary];
 }

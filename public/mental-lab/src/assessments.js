@@ -1,3 +1,4 @@
+import { itemNotes } from "./question-guide.js";
 import { tradingTopics } from "./trading-topics.js";
 import { sceneAssessments } from "./scene-assessments.js";
 export const reportVersion = "2.0-content-review";
@@ -10,7 +11,7 @@ export const responseScale = [
 // These are provisional content groups, not validated psychometric subscales.
 const group = (key, label, kind, meaning, action, limit, rows) => ({
   key, label, kind, meaning, action, limit,
-  items: rows.map(([id, text, notice]) => ({ id, text, dimension: key, kind, ...(notice ? { notice } : {}) }))
+  items: rows.map(([id, text, notice]) => ({ id, text, observes: itemNotes[id], dimension: key, kind, ...(notice ? { notice } : {}) }))
 });
 const module = (id, title, enTitle, accent, scope, minutes, subtitle, domains) => ({
   id, title, enTitle, accent, scope, minutes, subtitle, domains, version: reportVersion,

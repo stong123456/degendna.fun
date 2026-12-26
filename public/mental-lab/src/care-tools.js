@@ -1,4 +1,4 @@
-import { localStore } from "./storage.js";
+import { journalHistory } from "./storage.js";
 export const MOOD_KEY = 'degendna-mood-journal-v1';
 const moods = ['轻松', '平静', '说不清', '疲惫', '烦躁', '低落'];
 export const practices = [
@@ -8,19 +8,16 @@ export const practices = [
   { title: '给自己写一句宽松的话', intro: '不必逼自己积极。如果某句话不合适，跳过它。', steps: ['想一件今天费了力的事。不用挑最难的一件。', '把“我怎么连这个都做不好”，试着换成“这件事现在对我有点难”。', '给自己补一句具体的允许，例如“今天先做到这里，明天再接着来”。'] }
 ];
 const validMood = r => r?.version === 1 && typeof r.id === 'string' && moods.includes(r.mood) && typeof r.note === 'string' && r.note.length <= 500 && Number.isFinite(Date.parse(r.at));
-export function readMoodRecords(storage) {
-  try { const rows = JSON.parse((storage || localStore).getItem(MOOD_KEY) || '[]'); return Array.isArray(rows) ? rows.filter(validMood).slice(0,100) : []; } catch { return []; }
-}
-export function saveMoodRecord(record, storage = localStore) {
-  if (!validMood(record)) throw new Error('Invalid mood record');
-  storage.setItem(MOOD_KEY, JSON.stringify([record, ...readMoodRecords(storage)].slice(0,100)));
-}
+const journal = journalHistory(MOOD_KEY, validMood);
+export const readMoodRecords = storage => journal.read(storage).rows;
+export const saveMoodRecord = journal.save;
 let mood = '', note = '', consent = false, feedback = '', selected = -1, step = 0;
 export function clearCareMemory(){mood='';note='';consent=false;feedback='';selected=-1;step=0;}
 export function careTools(el, onSafety, onChat) {
   consent = false;
   const root = el('section', { class: 'care-tools' });
   const render = () => {
+    const { rows, unavailable } = journal.read();
     root.replaceChildren(
       el('header', { class: 'workspace-head' }, [el('div', {}, [el('h2', {}, '日常照顾'), el('p', {}, '记一记此刻，或者选一个小练习。没有打卡任务，也不需要连续完成。')])]),
       el('section', { class: 'care-card' }, [
@@ -36,10 +33,10 @@ export function careTools(el, onSafety, onChat) {
         } }, consent ? '保存这条心情' : '记住此刻，不保存'),
         el('p', { role:'status', 'aria-live':'polite' }, feedback)
       ]),
-      el('section', { class:'care-card' }, [el('h3', {}, '留在本机的小记录'), el('p', {}, '只按时间回看，不计算情绪健康分数。最多保留最近 100 条。'), ...readMoodRecords().map(row => el('article', {class:'mood-entry'}, [
+      el('section', { class:'care-card' }, [el('h3', {}, '留在本机的小记录'), el('p', {}, '只按时间回看，不计算情绪健康分数。最多保留最近 100 条。'), ...rows.map(row => el('article', {class:'mood-entry'}, [
         el('strong', {}, row.mood), el('time', {}, new Date(row.at).toLocaleString('zh-CN')), el('p', {}, row.note),
-        el('button', {class:'secondary',onclick:() => { if (!confirm('删除这条心情记录？删除后无法恢复。')) return; try { localStore.setItem(MOOD_KEY,JSON.stringify(readMoodRecords().filter(r=>r.id!==row.id))); feedback='已删除这条记录。'; } catch { feedback='未能删除，请检查浏览器存储权限。'; } render(); }}, '删除这条')
-      ])), !readMoodRecords().length ? el('p', {}, '还没有保存的记录。只是来看看，也很好。') : null]),
+        el('button', {class:'secondary',onclick:() => { if (!confirm('删除这条心情记录？删除后无法恢复。')) return; try { journal.remove(row.id); feedback='已删除这条记录。'; } catch { feedback='未能删除，请检查浏览器存储权限。'; } render(); }}, '删除这条')
+      ])), unavailable ? el('p', {role:'alert'}, '暂时无法完整读取心情记录，已暂停写入。请检查浏览器存储权限，保留原始数据和备份。') : !rows.length ? el('p', {}, '还没有保存的记录。只是来看看，也很好。') : null]),
       el('section', {class:'care-card'}, [el('h3', {}, '照顾自己的一小步'), el('div', {class:'care-practice-grid'}, practices.map((p,i)=>el('button',{class:'secondary',onclick:()=>{selected=i;step=0;render();}},p.title))),
         selected >= 0 ? el('article',{class:'practice-active','aria-live':'polite'},[
           el('h3',{},practices[selected].title), el('p',{},practices[selected].intro),

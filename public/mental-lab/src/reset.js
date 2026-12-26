@@ -1,4 +1,4 @@
-import { localStore } from "./storage.js";
+import { journalHistory } from "./storage.js";
 // Local-only Reset tools. No timers, streaks, market data or automated advice.
 export const RESET_KEY = "degendna-reset-v1";
 export const resetTools = [
@@ -101,24 +101,12 @@ const valid = (r) =>
   Array.isArray(r.values) &&
   r.values.length === 4 &&
   r.values.every((v) => typeof v === "string" && v.length <= 1000);
-export function readReset(storage) {
-  try {
-    const r = JSON.parse(storage.getItem(RESET_KEY) || "[]");
-    return Array.isArray(r) ? r.filter(valid).slice(0, 100) : [];
-  } catch {
-    return [];
-  }
-}
-export function saveReset(row, storage) {
-  if (!valid(row)) throw Error("无效记录");
-  storage.setItem(
-    RESET_KEY,
-    JSON.stringify([row, ...readReset(storage)].slice(0, 100)),
-  );
-}
+const journal = journalHistory(RESET_KEY, valid);
+export const readReset = storage => journal.read(storage).rows;
+export const saveReset = journal.save;
 export function weekReview(rows, now = new Date()) {
   const end = now.getTime(),
-    start = end - 7 * 86400000;
+    start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6).getTime();
   const recent = rows.filter(
     (r) => valid(r) && Date.parse(r.at) >= start && Date.parse(r.at) <= end,
   );
@@ -138,7 +126,7 @@ let resetMemory = {};
 export function clearResetMemory() {
   resetMemory = {};
 }
-export function resetView(el, toolId = "pause", onSafety = () => {}) {
+export function resetView(el, toolId = "pause", onSafety = () => {}, habitNav = null) {
   const root = el("section", { class: "reset-workspace" });
   let tool = resetTools.find((t) => t.id === toolId) || resetTools[0],
     values = ["", "", "", ""],
@@ -151,7 +139,7 @@ export function resetView(el, toolId = "pause", onSafety = () => {}) {
   };
   const render = () => {
     remember();
-    const rows = readReset(localStore),
+    const { rows, unavailable } = journal.read(),
       week = weekReview(rows);
     root.replaceChildren(
       ...[
@@ -162,6 +150,7 @@ export function resetView(el, toolId = "pause", onSafety = () => {}) {
             el("p", {}, "选一个此刻用得上的工具。不打卡，不催促，也不评判。"),
           ]),
         ]),
+        habitNav,
         el(
           "div",
           { class: "journey-grid" },
@@ -172,11 +161,7 @@ export function resetView(el, toolId = "pause", onSafety = () => {}) {
                 class: "secondary",
                 "aria-pressed": t.id === tool.id,
                 onclick: () => {
-                  if (
-                    values.some(Boolean) &&
-                    !confirm("切换工具会清空尚未保存的文字，继续吗？")
-                  )
-                    return;
+                  if (t.id === tool.id) return;
                   tool = t;
                   values = resetMemory[t.id] || ["", "", "", ""];
                   consent = false;
@@ -196,7 +181,7 @@ export function resetView(el, toolId = "pause", onSafety = () => {}) {
               e.preventDefault();
               if (busy) return;
               if (!consent) {
-                message = "这次没有保存。文字仍在当前页面，离开后不保留。";
+                message = "这次没有保存。切换工具仍可继续填写，刷新或关闭页面后会丢失。";
                 render();
                 return;
               }
@@ -210,7 +195,6 @@ export function resetView(el, toolId = "pause", onSafety = () => {}) {
                     at: new Date().toISOString(),
                     values,
                   },
-                  localStore,
                 );
                 message = "已保存在当前浏览器，可以在下面回看或删除。";
                 values = ["", "", "", ""];
@@ -258,12 +242,14 @@ export function resetView(el, toolId = "pause", onSafety = () => {}) {
             el("p", { role: "status", "aria-live": "polite" }, message),
           ],
         ),
-        el("section", { class: "care-card" }, [
+        unavailable ? el("p", { role: "alert" },
+          "暂时无法完整读取工具记录，已暂停写入和周回看。请检查浏览器存储权限，保留原始数据和备份。"
+        ) : el("section", { class: "care-card" }, [
           el("h3", {}, "最近 7 天，回头看看"),
           el(
             "p",
             {},
-            `你主动保存了 ${week.count} 条记录，分布在 ${week.days} 天。这里只统计使用情况，不评价状态好坏。`,
+            `你主动保存了 ${week.count} 条记录，分布在 ${week.days} 天。按本机日期统计今天和此前六天，不评价状态好坏。`,
           ),
           ...week.tools.map((t) => el("p", {}, `${t.title}：${t.count} 次`)),
           el(
@@ -297,10 +283,7 @@ export function resetView(el, toolId = "pause", onSafety = () => {}) {
                   onclick: () => {
                     if (!confirm("删除这条工具记录？此操作无法撤销。")) return;
                     try {
-                      localStore.setItem(
-                        RESET_KEY,
-                        JSON.stringify(rows.filter((r) => r.id !== row.id)),
-                      );
+                      journal.remove(row.id);
                       message = "已删除。";
                     } catch {
                       message = "未能删除，请检查浏览器存储权限。";
@@ -312,7 +295,7 @@ export function resetView(el, toolId = "pause", onSafety = () => {}) {
               ),
             ]),
           ),
-          !rows.length ? el("p", {}, "还没有保存的工具记录。") : null,
+          !unavailable && !rows.length ? el("p", {}, "还没有保存的工具记录。") : null,
         ]),
         el(
           "button",

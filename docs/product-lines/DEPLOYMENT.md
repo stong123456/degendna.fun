@@ -1,4 +1,6 @@
-# 生产发布记录 · 2026-10-16
+# 历史部署记录 · 2026-10-16
+
+下文仅记录 Fly v9 和 v10 的部署与当时的回滚目标。后续另有 [v11 核对结果](../accelerator/production-v11.json)和[网关状态](../accelerator/README.md)。执行回滚前需重新核对实际运行版本。
 
 - 目标：现有 Fly.io 应用 `degendna-fun-web`，正式域名 https://degendna.fun/ 。
 - GitHub 功能更新已通过 PR #1 合并：https://github.com/stong123456/degendna.fun/pull/1 。
