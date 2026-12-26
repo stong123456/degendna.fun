@@ -6,10 +6,11 @@
   "scripts": {
     "dev": "node server.mjs",
     "start": "NODE_ENV=production node server.mjs",
+    "build:icons": "node scripts/build-icons.mjs",
     "build:xiaojing": "npm --prefix apps/xiaojing-ai run build",
     "test": "node --test tests/*.test.mjs",
     "audit:product": "node scripts/audit-product-lines.mjs",
-    "check": "node scripts/check-version.mjs && npm run test && npm run audit:product",
+    "check": "node scripts/build-icons.mjs --check && node scripts/check-version.mjs && npm run test && npm run audit:product",
     "build:release": "node scripts/build-public-release.mjs",
     "build:deweb": "node scripts/build-public-release.mjs --deweb",
     "check:xlayer": "node scripts/tapeout/preflight.mjs",

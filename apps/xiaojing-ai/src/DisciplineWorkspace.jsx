@@ -20,8 +20,10 @@ import {
 import {
   createDisciplineRule,
   deriveDisciplineStats,
+  urgeChange,
   DISCIPLINE_TRIGGERS,
   evaluateDisciplineCheck,
+  clearCooldown,
   readActiveCooldown,
   saveActiveCooldown
 } from "./discipline.js";
@@ -29,8 +31,8 @@ import TriggerMapPanel from "./TriggerMapPanel.jsx";
 import { xc } from "./i18n.js";
 
 const INITIAL_FORM = {
-  trigger: DISCIPLINE_TRIGGERS[0],
-  urgeBefore: 7,
+  trigger: "",
+  urgeBefore: "",
   reason: "",
   exitCondition: "",
   lossBoundary: "还没有写清",
@@ -92,23 +94,18 @@ function StatCard({ label, value, note }) {
   return <article><span>{label}</span><strong>{value}</strong><small>{note}</small></article>;
 }
 
-export default function DisciplineWorkspace({ rules, checks, workflowResults, language, onRulesChange, onCheckComplete, onDeleteCheck, onBack, latestResult }) {
+export default function DisciplineWorkspace({ rules, checks, language, onRulesChange, onCheckComplete, onDeleteCheck, onBack }) {
   const workspaceRef = useRef(null);
   const [tab, setTab] = useState("check");
-  const [form, setForm] = useState(() => ({
-    ...INITIAL_FORM,
-    trigger: latestResult?.workflowId === "loss"
-      ? "亏损后想翻本"
-      : latestResult?.workflowId === "sold"
-        ? "卖飞后想追回"
-        : INITIAL_FORM.trigger
-  }));
+  const [form, setForm] = useState(INITIAL_FORM);
+  const [remember,setRemember] = useState(false);
+  const [notice,setNotice] = useState("");
   const [cooldown, setCooldown] = useState(readActiveCooldown);
   const [evaluation, setEvaluation] = useState(() => cooldown?.evaluation || null);
   const [remaining, setRemaining] = useState(() => cooldown ? Math.max(0, Math.ceil((cooldown.endsAt - Date.now()) / 1000)) : 0);
-  const [urgeAfter, setUrgeAfter] = useState(4);
-  const [outcome, setOutcome] = useState("继续观察");
-  const [followed, setFollowed] = useState(true);
+  const [urgeAfter, setUrgeAfter] = useState("");
+  const [outcome, setOutcome] = useState("");
+  const [followed, setFollowed] = useState("");
   const [ruleDraft, setRuleDraft] = useState({
     trigger: DISCIPLINE_TRIGGERS[0],
     condition: "当我发现自己不是按原计划行动时",
@@ -128,7 +125,7 @@ export default function DisciplineWorkspace({ rules, checks, workflowResults, la
       const seconds = Math.max(0, Math.ceil((cooldown.endsAt - Date.now()) / 1000));
       setRemaining(seconds);
       if (seconds === 0) {
-        saveActiveCooldown(null);
+        clearCooldown(cooldown.checkId);
         setCooldown(null);
       }
     };
@@ -143,6 +140,8 @@ export default function DisciplineWorkspace({ rules, checks, workflowResults, la
 
   function runCheck(event) {
     event.preventDefault();
+    if (!form.trigger || !form.reason.trim() || !form.exitCondition.trim()) return;
+    setNotice("");
     setEvaluation(evaluateDisciplineCheck(form, rules));
   }
 
@@ -154,18 +153,30 @@ export default function DisciplineWorkspace({ rules, checks, workflowResults, la
       startedAt: Date.now(),
       endsAt: Date.now() + evaluation.cooldownMinutes * 60 * 1000
     };
-    saveActiveCooldown(next);
+    if (remember) {
+      try { saveActiveCooldown(next); }
+      catch { setNotice(xc(language,"无法保存，计时仅在此页有效。","Could not save. Timer is active only on this page.")); }
+    }
     setCooldown(next);
     setRemaining(evaluation.cooldownMinutes * 60);
   }
 
-  function finishCheck() {
-    if (!evaluation) return;
-    onCheckComplete(evaluation, { urgeAfter, outcome, followed });
-    saveActiveCooldown(null);
+  function resetCheck() {
+    if (cooldown) clearCooldown(cooldown.checkId);
     setCooldown(null);
     setRemaining(0);
+    setRemember(false);
+    setUrgeAfter("");
+    setOutcome("");
+    setFollowed("");
+    setNotice("");
     setEvaluation(null);
+  }
+
+  function finishCheck() {
+    if (!evaluation || urgeAfter==="" || !outcome || !followed) return;
+    if (!onCheckComplete(evaluation, { urgeAfter, outcome, followed:followed==="yes" })) return;
+    resetCheck();
     setForm(INITIAL_FORM);
     setTab("ledger");
   }
@@ -181,7 +192,7 @@ export default function DisciplineWorkspace({ rules, checks, workflowResults, la
   function addRule(event) {
     event.preventDefault();
     if (!ruleDraft.condition.trim() || !ruleDraft.action.trim()) return;
-    onRulesChange([...rules, createDisciplineRule(ruleDraft)]);
+    if (!onRulesChange([...rules, createDisciplineRule(ruleDraft)])) return;
     setRuleDraft((current) => ({ ...current, condition: "", action: "" }));
   }
 
@@ -192,6 +203,7 @@ export default function DisciplineWorkspace({ rules, checks, workflowResults, la
         <span><ShieldCheck size={14} /> {xc(language, "本机私密 · 不连接钱包 · 不提供投资建议", "Private on this device · No wallet connection · No investment advice")}</span>
       </header>
 
+      {notice ? <p role="alert">{notice}</p> : null}
       <section className="discipline-hero">
         <div>
           <span><Sparkles size={14} /> PERSONAL DISCIPLINE PROTOCOL</span>
@@ -200,8 +212,8 @@ export default function DisciplineWorkspace({ rules, checks, workflowResults, la
         </div>
         <div className="discipline-stats">
           <StatCard label={xc(language, "已完成检查", "Completed Checks")} value={stats.total} note={xc(language, "行为证据", "Behavioral evidence")} />
-          <StatCard label={xc(language, "计划兑现率", "Plan Adherence")} value={`${stats.adherence}%`} note={xc(language, "按自己写下的规则行动", "Actions followed written rules")} />
-          <StatCard label={xc(language, "平均冲动下降", "Average Urge Drop")} value={stats.averageReduction} note={xc(language, "0-10 强度变化", "Change on a 0-10 scale")} />
+          <StatCard label={xc(language, "计划兑现率", "Plan Adherence")} value={stats.total ? `${stats.adherence}%` : "—"} note={xc(language, "按自己写下的规则行动", "Actions followed written rules")} />
+          <StatCard label={xc(language, "平均冲动变化", "Mean urge change")} value={stats.total ? urgeChange(stats.averageReduction) : "—"} note={xc(language, "0-10 强度变化", "Change on a 0-10 scale")} />
           <StatCard label={xc(language, "常见触发点", "Common Trigger")} value={disciplineLabel(language, stats.topTrigger)} note={language === "en" ? `${stats.activeRules} protocols active` : `${stats.activeRules} 条协议启用`} />
         </div>
       </section>
@@ -219,7 +231,12 @@ export default function DisciplineWorkspace({ rules, checks, workflowResults, la
             <form onSubmit={runCheck}>
               <div className="discipline-form-head">
                 <div><span>PRE-TRADE CHECK</span><h2>{xc(language, "这次决定，现在由什么在推动？", "What Is Driving This Decision Right Now?")}</h2></div>
-                <label>{xc(language, "当前冲动", "Current Urge")} <output>{form.urgeBefore}/10</output><input type="range" min="0" max="10" value={form.urgeBefore} onChange={(event) => updateForm("urgeBefore", event.target.value)} /></label>
+                <label>{xc(language,"当前冲动","Current urge")}
+                  <select required value={form.urgeBefore} onChange={e=>updateForm("urgeBefore",e.target.value)}>
+                    <option value="">{xc(language,"请选择","Choose")}</option>
+                    {Array.from({length:11},(_,i)=><option key={i} value={i}>{i}/10</option>)}
+                  </select>
+                </label>
               </div>
               <fieldset>
                 <legend>01 / {xc(language, "选择触发点", "Choose a Trigger")}</legend>
@@ -236,7 +253,7 @@ export default function DisciplineWorkspace({ rules, checks, workflowResults, la
                 <label><span>{xc(language, "外部刺激影响", "External Stimulus")}</span><select value={form.socialPressure} onChange={(event) => updateForm("socialPressure", event.target.value)}>{["没有","轻微","明显","几乎由它触发"].map((value)=><option key={value} value={value}>{disciplineLabel(language,value)}</option>)}</select></label>
                 <label><span>{xc(language, "身体状态", "Body State")}</span><select value={form.physicalState} onChange={(event) => updateForm("physicalState", event.target.value)}>{["正常","紧绷","睡眠不足","非常疲惫"].map((value)=><option key={value} value={value}>{disciplineLabel(language,value)}</option>)}</select></label>
               </div>
-              <button className="discipline-primary" type="submit"><ShieldCheck size={18} /> {xc(language, "运行纪律检查", "Run Discipline Check")} <ChevronRight size={17} /></button>
+              <button className="discipline-primary" type="submit" disabled={!form.trigger || !form.reason.trim() || !form.exitCondition.trim() || !form.urgeBefore}><ShieldCheck size={18} /> {xc(language, "运行纪律检查", "Run Discipline Check")} <ChevronRight size={17} /></button>
             </form>
           ) : (
             <div className="discipline-evaluation" aria-live="polite">
@@ -252,19 +269,40 @@ export default function DisciplineWorkspace({ rules, checks, workflowResults, la
                 <span>COOLING WINDOW</span>
                 <strong>{cooldown ? clockLabel(remaining) : `${evaluation.cooldownMinutes} MIN`}</strong>
                 <small>{cooldown ? xc(language, "计时中，请离开交易界面", "Timer running; leave the trading screen") : xc(language, "让冲动离开峰值后再回来", "Return after the urge leaves its peak")}</small>
+                {!cooldown && <label className="cooldown-consent">
+                  <input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)} />
+                  {xc(language,"在本机暂存计时和本次填写内容，方便刷新后继续。未加密。","Save this timer and entries unencrypted in this browser to resume after reload.")}
+                </label>}
                 <button type="button" onClick={startCooldown} disabled={Boolean(cooldown)}><Pause size={16} /> {cooldown ? xc(language, "冷静期进行中", "Cooldown Active") : xc(language, "开始冷静计时", "Start Cooldown")}</button>
               </aside>
               <section className="matched-rules">
-                <header><span>{xc(language, "本次命中协议", "Matched Protocols")}</span><b>{evaluation.matchedRules.length}</b></header>
+                <header><span>{xc(language, "同一情境的参考协议", "Protocols for this trigger")}</span><b>{evaluation.matchedRules.length}</b></header>
                   {evaluation.matchedRules.length ? evaluation.matchedRules.map((rule) => <article key={rule.id}><Clock3 size={17} /><div><b>{xc(language, "如果：", "If: ")}{disciplineText(language, rule.condition)}</b><p>{xc(language, "那么：", "Then: ")}{disciplineText(language, rule.action)}</p></div><span>{rule.cooldownMinutes} {xc(language, "分钟", "min")}</span></article>) : <p>{xc(language, "还没有匹配协议。完成本次记录后，可以为这个触发点建立一条自己的规则。", "No protocol matched yet. After saving this check, you can create a rule for this trigger.")}</p>}
               </section>
+              <small className="discipline-privacy">{xc(language,"仅在确实经历后填写。保存会把这次填写的内容留在本机，未加密。","Only record what happened. Saving stores your entries in this browser without encryption.")}</small>
               <section className="discipline-outcome">
-                <div><span>{xc(language, "冷静后冲动强度", "Urge After Cooling")}</span><output>{urgeAfter}/10</output><input type="range" min="0" max="10" value={urgeAfter} onChange={(event) => setUrgeAfter(event.target.value)} /></div>
-                <label><span>{xc(language, "最后怎么做了", "Final Action")}</span><select value={outcome} onChange={(event) => setOutcome(event.target.value)}><option>继续观察</option><option>取消冲动动作</option><option>仍按原计划行动</option><option>偏离了原计划</option></select></label>
-                <label className="discipline-checkbox"><input type="checkbox" checked={followed} onChange={(event) => setFollowed(event.target.checked)} /><span><Check size={14} /> {xc(language, "我执行了自己写下的协议", "I followed my written protocol")}</span></label>
-                <button type="button" className="discipline-primary" onClick={finishCheck}>{xc(language, "保存行为证据", "Save Behavioral Evidence")} <ChevronRight size={17} /></button>
+                <label><span>{xc(language,"事后冲动强度","Urge afterwards")}</span>
+                  <select value={urgeAfter} onChange={e=>setUrgeAfter(e.target.value)}>
+                    <option value="">{xc(language,"请选择","Choose")}</option>
+                    {Array.from({length:11},(_,i)=><option key={i} value={i}>{i}/10</option>)}
+                  </select>
+                </label>
+                <label><span>{xc(language,"最后怎么做了","Final action")}</span>
+                  <select value={outcome} onChange={e=>setOutcome(e.target.value)}>
+                    <option value="">{xc(language,"请选择","Choose")}</option>
+                    {["继续观察","取消冲动动作","仍按原计划行动","偏离了原计划"].map(t=><option key={t} value={t}>{disciplineLabel(language,t)}</option>)}
+                  </select>
+                </label>
+                <label><span>{xc(language,"执行了事先的约定吗？","Followed your plan?")}</span>
+                  <select value={followed} onChange={e=>setFollowed(e.target.value)}>
+                    <option value="">{xc(language,"请选择","Choose")}</option>
+                    <option value="yes">{xc(language,"做到了","Yes")}</option>
+                    <option value="no">{xc(language,"没做到","No")}</option>
+                  </select>
+                </label>
+                <button type="button" className="discipline-primary" disabled={!followed || !outcome || urgeAfter===""} onClick={finishCheck}>{xc(language, "保存行为证据", "Save Behavioral Evidence")} <ChevronRight size={17} /></button>
               </section>
-              <button type="button" className="discipline-reset" onClick={() => setEvaluation(null)}>{xc(language, "重新检查", "Run Again")}</button>
+              <button type="button" className="discipline-reset" onClick={resetCheck}>{cooldown ? xc(language,"停止计时并清除暂存","Stop timer and clear temporary data") : xc(language, "重新检查", "Run Again")}</button>
             </div>
           )}
         </section>
@@ -273,7 +311,6 @@ export default function DisciplineWorkspace({ rules, checks, workflowResults, la
       {tab === "map" ? (
         <TriggerMapPanel
           checks={checks}
-          workflowResults={workflowResults}
           rules={rules}
           language={language}
           onStartCheck={() => setTab("check")}

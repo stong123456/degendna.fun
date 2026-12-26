@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import {
   assessments,
   assessmentMap,
@@ -54,33 +54,11 @@ check("all eight user journeys resolve to existing tools", () => {
     assert.ok(resetTools.some((t) => t.id === j.tool));
   }
 });
-for (const name of [
-  "storage.js",
-  "app.js",
-  "question-guide.js",
-  "report-view.js",
-  "report-guidance.js",
-  "trading-guidance.js",
-  "mental-guidance.js",
-  "plain-reflections.js",
-  "play.js",
-  "reset.js",
-  "privacy.js",
-  "care-tools.js",
-  "scoring.js",
-  "assessments.js",
-  "trading-topics.js",
-  "trading-practice.js",
-  "habit-store.js",
-  "habit-view.js",
-  "scene-assessments.js",
-  "report-copy.js",
-  "recent-type.js",
-  "current-state.js",
-  "result-insights.js",
-  "report-text.js",
-  "build-mode.js",
-]) {
+// Check new frontend modules by default. Only these two use the network,
+// and their separate checks below cover the account and file-verification APIs.
+const moduleNames = await readdir(new URL("../public/mental-lab/src/",import.meta.url));
+for (const name of moduleNames.sort()) {
+  if (!name.endsWith(".js") || ["version.js","account.js"].includes(name)) continue;
   const source = await readFile(
     new URL(`../public/mental-lab/src/${name}`, import.meta.url),
     "utf8",

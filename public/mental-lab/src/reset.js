@@ -106,7 +106,7 @@ export const readReset = storage => journal.read(storage).rows;
 export const saveReset = journal.save;
 export function weekReview(rows, now = new Date()) {
   const end = now.getTime(),
-    start = end - 7 * 86400000;
+    start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6).getTime();
   const recent = rows.filter(
     (r) => valid(r) && Date.parse(r.at) >= start && Date.parse(r.at) <= end,
   );
@@ -249,7 +249,7 @@ export function resetView(el, toolId = "pause", onSafety = () => {}, habitNav = 
           el(
             "p",
             {},
-            `你主动保存了 ${week.count} 条记录，分布在 ${week.days} 天。这里只统计使用情况，不评价状态好坏。`,
+            `你主动保存了 ${week.count} 条记录，分布在 ${week.days} 天。按本机日期统计今天和此前六天，不评价状态好坏。`,
           ),
           ...week.tools.map((t) => el("p", {}, `${t.title}：${t.count} 次`)),
           el(

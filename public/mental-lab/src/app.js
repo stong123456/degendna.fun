@@ -1,3 +1,5 @@
+import { pretradeView } from './pretrade.js';
+import { iconNodes } from './icons.js';
 import { habitView, habitLinks, openHabitEditor } from './habit-view.js';
 import { recallGuide } from "./question-guide.js";
 import { reportView } from "./report-view.js";
@@ -11,14 +13,14 @@ import { tradingTopics, topicJourneys } from './trading-topics.js';
 import { isTrading, practice, tradingView } from './trading-practice.js';
 import { resetView, resetTools, clearResetMemory } from './reset.js';
 import { playView, clearPlayMemory } from './play.js';
-import { privacyView, writeDraft, readDraft, DRAFT_KEY, downloadFile, validateBackup, REPORT_KEY } from './privacy.js';
+import { privacyView, writeDraft, readDraft, DRAFT_KEY, downloadFile, rebuildReport, REPORT_KEY } from './privacy.js';
 import { clearCareMemory } from './care-tools.js';
 import { productBuild } from "./build-mode.js";
 import { versionView } from "./version.js";
 import { accountView } from "./account.js";
-const routes = ['habits','account','version','home','about','library','trading','care','scenes','play','reset','privacy','records','safety','method'];
+const routes = ['pretrade','habits','account','version','home','about','library','trading','care','scenes','play','reset','privacy','records','safety','method'];
 
-const storageKey = "degendna-mental-lab-records";
+const storageKey = REPORT_KEY;
 const themeKey = "degendna-mental-lab-theme";
 const app = document.querySelector("#app");
 
@@ -69,7 +71,18 @@ const navItems = [
 ];
 
 function icon(name) {
-  return el("i", { "data-lucide": name, class: "icon", "aria-hidden": "true" });
+  function svgNode(tag, attrs) {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [key,value] of Object.entries(attrs)) node.setAttribute(key,value);
+    return node;
+  }
+  const svg = svgNode('svg', {
+    'data-lucide':name, class:'icon lucide lucide-' + name, 'aria-hidden':'true',
+    width:24, height:24, viewBox:'0 0 24 24', fill:'none', stroke:'currentColor',
+    'stroke-width':2, 'stroke-linecap':'round', 'stroke-linejoin':'round'
+  });
+  for (const [tag,attrs] of iconNodes[name]) svg.append(svgNode(tag,attrs));
+  return svg;
 }
 
 function el(tag, attrs = {}, children = []) {
@@ -100,22 +113,42 @@ function getRawRecords() {
   }
 }
 
-function getRecords() {
-  try {
-    const records = getRawRecords();
-    return records.map(record=>{
-      try {return validateBackup({format:'degendna-private-backup',version:1,values:{[REPORT_KEY]:[record]}})[REPORT_KEY][0];}
-      catch {return {id:typeof record.id==='string'?record.id:'unknown',title:record.title,createdAt:typeof record.createdAt==='string'?record.createdAt:'',legacy:true};}
-    });
-  } catch {
-    return [];
+// A synchronous render can ask for the same row in the list, report and rail.
+// Rebuild once from original evidence, and release references after rendering.
+let renderRecords;
+const recordSources = new WeakMap();
+function getRecords({latest=false, id}={}) {
+  const source = renderRecords ??= {rows:getRawRecords(), rebuilt:new Map()};
+  const records = [];
+  for (const row of source.rows) {
+    if (id && row.id!==id) continue;
+    if (latest && (!assessmentMap[row.id] ||
+        (state.route==='library' && isTrading(assessmentMap[row.id])))) continue;
+    if (!source.rebuilt.has(row)) {
+      let result;
+      try { result = rebuildReport(row); }
+      catch {
+        const damaged = !!assessmentMap[row.id] && row.version===assessmentMap[row.id].version;
+        result = {id:row.id,title:row.title,createdAt:row.createdAt,legacy:true,damaged};
+      }
+      source.rebuilt.set(row,result);
+      if (!latest && state.route==='records') recordSources.set(result,row);
+    }
+    const record = source.rebuilt.get(row);
+    if (!latest) records.push(record);
+    else if (!record.legacy) return record;
   }
+  return latest ? null : records;
 }
 
 function saveRecord(result) {
   if (!isCurrentRecord(result)) return false;
   const records = getRawRecords();
   if(state.recordsError){state.storageError="未能读取已有记录，为避免覆盖，暂未保存。本次报告仍可查看和导出。";return false;}
+  if (records.some(r => assessmentMap[r.id] && r.version===assessmentMap[r.id].version && !isCurrentRecord(r))) {
+    state.storageError = "已有报告的回答依据不完整，已暂停写入。请先备份并在本地记录中核对。";
+    return false;
+  }
   records.unshift(result);
   try {
     localStore.setItem(storageKey, JSON.stringify(records.slice(0, 100)));
@@ -165,7 +198,7 @@ function getActiveAssessment() {
 }
 
 function inTrading() {
-  return state.route === 'habits' || state.route === 'trading' || state.route === 'assessment' && isTrading(getActiveAssessment());
+  return state.route === 'pretrade' || state.route === 'habits' || state.route === 'trading' || state.route === 'assessment' && isTrading(getActiveAssessment());
 }
 
 function openHabits(tab = 'today') {
@@ -202,14 +235,15 @@ function shell(content) {
 }
 
 function iconRail() {
+  const active = inTrading() ? "trading" : state.route;
   return el("aside", { class: "icon-rail", "aria-label": "快捷导航" }, [
     el("button", { class: "dna-logo", onclick: () => setRoute("home"), "aria-label": "DegenDNA" }, icon("dna")),
     el("nav", {}, navItems.map(([route, label, iconName]) =>
       el("button", {
-        class: `rail-button ${state.route === route ? "active" : ""}`,
+        class: `rail-button ${active === route ? "active" : ""}`,
         title: label,
         "aria-label": label,
-        "aria-current": state.route === route ? "page" : null,
+        "aria-current": active === route ? "page" : null,
         onclick: () => setRoute(route)
       }, [icon(iconName), el("span", { class: "nav-label" }, label)])
     )),
@@ -266,7 +300,7 @@ function assessmentRail() {
 
 function statusRail() {
   if (state.route === 'assessment') return assessmentRail();
-  if (state.route === 'trading' || state.route === 'habits') return el('aside', {class:'status-panel'}, [
+  if (inTrading()) return el('aside', {class:'status-panel'}, [
     el('section', {class:'status-card'}, [
       el('h2', {}, '一次练一个动作'),
       el('ol', {class:'gentle-steps'}, ['选一个常遇到的情境', '留下一条做得到的约定', '遇到后记录，按情境回看'].map(text => el('li', {}, text))),
@@ -278,10 +312,7 @@ function statusRail() {
       el('button', {class:'text-action', onclick:()=>setRoute('privacy')}, ['隐私与备份', icon('arrow-right')])
     ])
   ]);
-  const records = getRecords().filter(isCurrentRecord);
-  const latest = state.route === 'library'
-    ? records.find(row => !isTrading(assessmentMap[row.id]))
-    : records[0];
+  const latest = getRecords({latest:true});
   const dims = latest?.domains || [];
 
   return el("aside", { class: "status-panel" }, [
@@ -300,7 +331,7 @@ function statusRail() {
       ]),
       el("div", { class: "score-row" }, [
         el("div", {}, [
-          el("span", {}, latest ? latest.title : state.route === 'library' ? '还没有心理自测记录' : '还没有自测记录'),
+          el("span", {}, state.recordsError ? '本机记录暂时无法读取' : latest ? latest.title : state.route === 'library' ? '还没有心理自测记录' : '还没有自测记录'),
           el("strong", {}, latest ? "回答画像" : "从了解开始"),
           el("small", {}, latest ? `${latest.answered}/${latest.totalItems} 项有效回答` : "按照自己的节奏就好")
         ]),
@@ -338,7 +369,6 @@ function setTheme(theme) {
   document.querySelector(".product-shell").className = `product-shell theme-${theme}`;
   document.querySelector(".intro-panel").replaceWith(sideIntro());
   document.querySelector(".compact-themes").replaceWith(compactThemeSwitch());
-  window.lucide?.createIcons();
 }
 
 function homeView() {
@@ -679,7 +709,7 @@ function completeAssessment(assessment) {
 
 function resultPanel(result) {
   if (!isCurrentRecord(result)) return el("p", {}, "旧版结果不作新版解释，请重新自查。旧记录仍保留在本地。" );
-  const previous = previousComparableRecord(result, getRecords());
+  const previous = previousComparableRecord(result, getRecords({id:result.id}));
   return reportView(el, result, {
     previous, recordDate, focusSection, setRoute, tools: priority => recommendedTools(result, priority),
     saved: state.savedThisRun, error: state.storageError || state.recordsError,
@@ -709,6 +739,8 @@ function resultPanel(result) {
 function recordsView() {
   const records = getRecords();
   const profile = buildCompositeProfile(records);
+  const damaged = records.filter(r=>r.damaged).length;
+  profile.legacyCount -= damaged;
   const modules = assessments.filter(a=>!a.safetyOnly && records.some(r=>r.id===a.id));
   if(state.recordsFilter!=='all'&&!modules.some(a=>a.id===state.recordsFilter))state.recordsFilter='all';
   const visible = records.filter(r=>state.recordsFilter==='all'||r.id===state.recordsFilter);
@@ -722,6 +754,7 @@ function recordsView() {
     ]),
     el("p", { class: "note-band" }, state.recordsError ? "记录数量暂不可读取，请先查看下方提示。现有数据不会被新报告覆盖。" : `已保存 ${profile.modules.length} 类新版自查。不计算跨模块健康总分。${profile.legacyCount ? `另有 ${profile.legacyCount} 条旧版记录，保留原始存储，不沿用其分级，也不混入新版比较。` : ""}`),
     state.recordsError ? el('p',{role:'alert'},state.recordsError) : null,
+    damaged ? el('p',{role:'alert'},damaged+' 份报告的回答依据不完整，已暂停写入。请保留原文件，核对后再单独删除或恢复有效备份。') : null,
     records.length ? el('div',{class:'records-toolbar'},[
       el('label',{},[el('span',{},'按测评筛选'),el('select',{'aria-label':'按测评筛选',onchange:e=>{state.recordsFilter=e.target.value;state.lastResult=null;render();document.querySelector('.records-toolbar select')?.focus({preventScroll:true});}},[
         el('option',{value:'all',selected:state.recordsFilter==='all'},`全部记录（${records.length}）`),
@@ -741,18 +774,34 @@ function recordDate(value) {
 }
 
 function recordCard(record) {
+  const current = !record.legacy;
+  const remove = () => {
+    if (!confirm('删除这份自查报告？此操作无法撤销。')) return;
+    try {
+      const records = getRawRecords();
+      if (state.recordsError) throw Error();
+      const source = recordSources.get(record);
+      const target = records.findIndex(r=>r.id===source.id && r.createdAt===source.createdAt &&
+        JSON.stringify(r)===JSON.stringify(source));
+      if (target<0) { alert('这份记录已变更，请重新核对。'); render(); return; }
+      records.splice(target,1);
+      localStore.setItem(storageKey,JSON.stringify(records));
+      state.lastResult=null;
+      render();
+    } catch { alert('删除失败，请检查浏览器存储权限。'); }
+  };
   return el("article", { class: "record-card" }, [
     el("div", {}, [
       el("h3", {}, record.title),
       el("p", {}, recordDate(record.createdAt)),
-      isCurrentRecord(record) ? el('p',{class:'record-state'},currentState(record).title) : null,
-      el("small", {}, isCurrentRecord(record) ? `${record.answered}/${record.totalItems} 项有效回答 · ${record.version}` : "旧版记录：解释模型已更换，不继续展示原分级")
+      current ? el('p',{class:'record-state'},currentState(record).title) : null,
+      el("small", {}, current ? `${record.answered}/${record.totalItems} 项有效回答 · ${record.version}` : record.damaged ? "回答依据不完整，未生成解读" : "旧版记录，保留原始数据")
     ]),
     el('div',{class:'record-actions'},[
-    isCurrentRecord(record) ? el("button", { class: "secondary", onclick: () => { state.lastResult = record; state.storageError = ""; state.savedThisRun = true; render(); document.querySelector("#result")?.scrollIntoView({ block: "start" }); } }, "查看报告") : null,
-    isCurrentRecord(record) ? el('button',{class:'secondary',onclick:()=>selectAssessment(record.id,'assessment')},'同项复测') : null,
-    isCurrentRecord(record) ? el('button',{class:'secondary',onclick:()=>downloadFile(`degendna-${record.id}-private.txt`,privateReportText(record),'text/plain;charset=utf-8')},'导出这份') : null,
-    el('button',{class:'ghost-action',onclick:()=>{if(!confirm('删除这份自查报告？此操作无法撤销。'))return;try{const records=getRawRecords();if(state.recordsError)throw Error();const target=records.findIndex(r=>r?.createdAt===record.createdAt&&r?.id===record.id);if(target>=0)records.splice(target,1);localStore.setItem(storageKey,JSON.stringify(records));state.lastResult=null;render();}catch{alert('删除失败，请检查浏览器存储权限。');}}},'删除这份')
+    current ? el("button", { class: "secondary", onclick: () => { state.lastResult = record; state.storageError = ""; state.savedThisRun = true; render(); document.querySelector("#result")?.scrollIntoView({ block: "start" }); } }, "查看报告") : null,
+    current ? el('button',{class:'secondary',onclick:()=>selectAssessment(record.id,'assessment')},'同项复测') : null,
+    current ? el('button',{class:'secondary',onclick:()=>downloadFile(`degendna-${record.id}-private.txt`,privateReportText(record),'text/plain;charset=utf-8')},'导出这份') : null,
+    el('button',{class:'ghost-action',onclick:remove},'删除这份')
     ])
   ]);
 }
@@ -874,8 +923,8 @@ function render() {
   const focusName = focus?.getAttribute("name");
   const focusValue = focus?.getAttribute("value");
   document.body.dataset.theme = state.theme;
-  app.replaceChildren(routeView());
-  window.lucide?.createIcons();
+  try { app.replaceChildren(routeView()); }
+  finally { renderRecords = undefined; }
   if (focusName) document.querySelector(`input[name="${CSS.escape(focusName)}"][value="${CSS.escape(focusValue || "")}"]`)?.focus({ preventScroll: true });
 }
 
@@ -884,6 +933,7 @@ function routeView() {
   if (state.route === "external-ai" || state.route === "account" && productBuild.mode==='deweb') return shell([el('section',{class:'care-card'},[el('h2',{},state.route==='account'?'前往账号服务':'可选的链外 AI 服务'),el('p',{},'这个功能需要离开公开链上核心包，在 DegenDNA 正式域名使用。不会自动携带你的自查答案或本地记录；不同站点的本地存储彼此独立。'),el('a',{href:state.route==='account'?productBuild.accountPortal:productBuild.aiPortal,target:'_blank',rel:'noopener noreferrer'},'了解并前往正式网站')])]);
   if (state.route === "account") return shell([accountView(el,setRoute)]);
   if (state.route === 'play') return shell([playView(el)]);
+  if (state.route === 'pretrade') return shell([pretradeView(el,{setRoute,openTool,openPractice,focusSection})]);
   if (state.route === 'habits') return shell([habitView(el,icon,{tab:state.habitTab,openTool,setRoute,focusSection})]);
   if (state.route === 'reset') return shell([resetView(el,state.resetTool,()=>setRoute('safety'),habitLinks(el,icon,openHabits,'reset'))]);
   if (state.route === 'privacy') return shell([privacyView(el,()=>{state.answers={};state.context={};state.lastResult=null;state.savedThisRun=false;state.practiceId='fomo';clearCareMemory();clearResetMemory();clearPlayMemory();})]);

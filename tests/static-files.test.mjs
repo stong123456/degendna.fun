@@ -60,8 +60,10 @@ test('missing assets are real 404s, callback is uncached, and Xiaojing relative 
   assert.equal(callback.headers.get('etag'),null);
   const xj = await fetch(base+'/xiaojing?theme=night');
   assert.equal(xj.url,base+'/xiaojing/?theme=night');
+  assert.equal(xj.headers.get('cache-control'),'no-cache');
   const script = (await xj.text()).match(/src="(\.\/assets\/[^"]+.js)"/)[1];
   const asset = await fetch(new URL(script,xj.url));
+  assert.equal(asset.headers.get('cache-control'),'public, max-age=31536000, immutable');
   assert.match(asset.headers.get('content-type'),/^text\/javascript/);
   assert.equal((await fetch(base+'/',{method:'POST'})).status,405);
 });

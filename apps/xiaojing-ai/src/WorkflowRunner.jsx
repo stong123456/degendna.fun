@@ -21,7 +21,8 @@ function answerLabel(answer) {
   return String(answer?.label ?? answer ?? "");
 }
 
-function ResultCard({ result, language, onRestart, onBack, onDiscuss }) {
+function ResultCard({ result, language, onRestart, onBack, onDiscuss, saved, onSave }) {
+  const [failed,setFailed] = useState(false);
   const [copyState, setCopyState] = useState("");
   const viewResult = localizeWorkflowResult(language, result);
   const canShare = viewResult.shareable && viewResult.shareText;
@@ -45,7 +46,9 @@ function ResultCard({ result, language, onRestart, onBack, onDiscuss }) {
     <main className="workflow-shell result-view">
       <header className="workflow-topline">
         <button type="button" onClick={onBack}><ArrowLeft size={17} /> {xc(language, "返回校准台", "Back to Calibration")}</button>
-        <span><Check size={14} /> {xc(language, "已完成并保存在当前设备", "Completed and saved on this device")}</span>
+        <span>{saved ? <Check size={14} /> : <LockKeyhole size={14} />} {saved
+          ? xc(language,"已保存在当前设备","Saved on this device")
+          : xc(language,"尚未保存，离开后清空","Unsaved · cleared on exit")}</span>
       </header>
 
       <section className="result-hero">
@@ -86,8 +89,11 @@ function ResultCard({ result, language, onRestart, onBack, onDiscuss }) {
         <blockquote>“{viewResult.reminder}”</blockquote>
       </section>
 
+      {!saved ? <p className="result-boundary">{xc(language,"保存后可在私密记录回看。结果可能含你填写的文字，保存在本机浏览器，未加密。","Saved results can include your own text. They stay in this browser without encryption.")}</p> : null}
+      {failed ? <p role="alert">{xc(language,"未能保存，请检查浏览器权限或其他标签页的更改。本页仍可查看。","Could not save. Check browser storage and other tabs. This page is still available.")}</p> : null}
       <section className="result-operations">
-        <button type="button" className="clinic-primary" onClick={onDiscuss}>{xc(language, "和小镜继续整理", "Continue with Xiaojing")} <ChevronRight size={17} /></button>
+        {!saved ? <button type="button" onClick={()=>setFailed(!onSave())}>{xc(language,"保存到本机","Save on this device")}</button> : null}
+        <button type="button" className="clinic-primary" onClick={onDiscuss}>{xc(language, "准备复盘提问", "Draft a follow-up")} <ChevronRight size={17} /></button>
         <button type="button" onClick={onRestart}><RotateCcw size={16} /> {xc(language, "再做一次", "Retake")}</button>
         {canShare ? (
           <>
@@ -98,7 +104,7 @@ function ResultCard({ result, language, onRestart, onBack, onDiscuss }) {
       </section>
 
       {copyState ? <p className="copy-state" role="status">{copyState}</p> : null}
-      <p className="result-boundary"><ShieldCheck size={15} /> {canShare ? xc(language, "分享内容仅包含娱乐化交易状态，不包含心理健康或危机信息。", "Shared content contains only an entertainment-oriented trading state, never mental-health or crisis information.") : xc(language, "这份结果只保存在当前设备，不提供公开分享。", "This result stays on this device and is not available for public sharing.")}</p>
+      <p className="result-boundary"><ShieldCheck size={15} /> {canShare ? xc(language, "分享内容仅包含娱乐化交易状态，不包含心理健康或危机信息。", "Shared content contains only an entertainment-oriented trading state, never mental-health or crisis information.") : xc(language, "这份结果不提供公开分享。", "This result stays on this device and is not available for public sharing.")}</p>
     </main>
   );
 }
@@ -109,6 +115,7 @@ export default function WorkflowRunner({ workflowId, existingResult, toneMode, l
   const [answers, setAnswers] = useState({});
   const [draft, setDraft] = useState("");
   const [result, setResult] = useState(existingResult || null);
+  const [saved,setSaved] = useState(Boolean(existingResult));
   const [advancing, setAdvancing] = useState(false);
 
   const question = workflow?.questions[step];
@@ -123,12 +130,19 @@ export default function WorkflowRunner({ workflowId, existingResult, toneMode, l
         result={result}
         language={language}
         onBack={onBack}
-        onDiscuss={() => onDiscuss(result)}
+        onDiscuss={onDiscuss}
+        saved={saved}
+        onSave={()=>{
+          const ok = onComplete(result);
+          setSaved(ok);
+          return ok;
+        }}
         onRestart={() => {
           setStep(0);
           setAnswers({});
           setDraft("");
           setResult(null);
+          setSaved(false);
           setAdvancing(false);
         }}
       />
@@ -146,14 +160,9 @@ export default function WorkflowRunner({ workflowId, existingResult, toneMode, l
       return;
     }
     const nextResult = calculateWorkflowResult(workflow.id, nextAnswers, toneMode);
-    const summary = Object.entries(nextAnswers).map(([id, value]) => ({
-      label: workflow.questions.find((item) => item.id === id)?.label,
-      value: answerLabel(value)
-    }));
     setAnswers(nextAnswers);
     setResult(nextResult);
     setAdvancing(false);
-    onComplete(nextResult, summary);
   }
 
   function choose(option) {
@@ -185,7 +194,7 @@ export default function WorkflowRunner({ workflowId, existingResult, toneMode, l
     <main className="workflow-shell">
       <header className="workflow-topline">
         <button type="button" onClick={onBack}><ArrowLeft size={17} /> {xc(language, "返回校准台", "Back to Calibration")}</button>
-        <span><LockKeyhole size={14} /> {xc(language, "不绑定钱包 · 当前设备保存", "No wallet link · Saved on this device")}</span>
+        <span><LockKeyhole size={14} /> {xc(language, "不绑定钱包 · 自愿保存", "No wallet link · Optional saving")}</span>
       </header>
 
       <section className="workflow-head">

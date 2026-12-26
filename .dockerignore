@@ -24,3 +24,4 @@ tests
 supabase
 *.md
 .github
+scripts/vendor

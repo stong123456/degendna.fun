@@ -13,7 +13,9 @@ export const isAnswer = (value) => Number.isInteger(value) && value >= 0 && valu
 export const minimumAnswers = total => Math.max(3, Math.ceil(total * 0.75));
 export const isCurrentRecord = (record) => Boolean(
   record?.schemaVersion === 2 && assessmentMap[record.id] && record.version === assessmentMap[record.id].version && !record.safetyTriggered &&
-  typeof record.id === "string" && typeof record.title === "string" && Number.isFinite(Date.parse(record.createdAt)) &&
+  typeof record.id === "string" && typeof record.title === "string" && typeof record.createdAt === "string" &&
+  Number.isFinite(Date.parse(record.createdAt)) &&
+  Number.isInteger(record.skipped) && record.skipped >= 0 && record.skipped + record.answered <= record.totalItems &&
   Number.isInteger(record.answered) && record.answered >= 0 && record.answered <= record.totalItems &&
   record.totalItems === assessmentMap[record.id].items.length &&
   Array.isArray(record.domains) && record.domains.length > 0 && record.domains.every((domain) =>
@@ -205,8 +207,12 @@ export function scoreAssessment(assessment, answers = {}, context = {}) {
 // Keep modules and versions separate. There is deliberately no composite score.
 export function buildCompositeProfile(results) {
   const latest = new Map();
-  for (const result of chronologicalRecords(results)) if (isCurrentRecord(result) && !latest.has(result.id)) latest.set(result.id, result);
-  return { modules: [...latest.values()], legacyCount: results.filter((result) => !isCurrentRecord(result)).length };
+  let legacyCount = 0;
+  for (const result of chronologicalRecords(results)) {
+    if (!isCurrentRecord(result)) legacyCount++;
+    else if (!latest.has(result.id)) latest.set(result.id, result);
+  }
+  return { modules: [...latest.values()], legacyCount };
 }
 
 // A restored backup need not be in creation order. Never mutate its source array.
@@ -222,7 +228,7 @@ export function previousComparableRecord(current, records) {
 }
 
 export function compareRecords(current, previous) {
-  if (!isCurrentRecord(current) || !isCurrentRecord(previous) || current.id !== previous.id || current.version !== previous.version || current.scope !== previous.scope) return [];
+  if (!current || !previous || current.id !== previous.id || current.version !== previous.version || current.scope !== previous.scope || !isCurrentRecord(current) || !isCurrentRecord(previous)) return [];
   return current.domains.flatMap((domain) => {
     const prior = previous.domains.find((entry) => entry.key === domain.key);
     if (!domain.interpretable || !prior?.interpretable || domain.evidence.map((item) => item.id).sort().join() !== prior.evidence.map((item) => item.id).sort().join()) return [];

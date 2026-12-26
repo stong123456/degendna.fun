@@ -60,43 +60,50 @@ function readJson(key, fallback) {
   }
 }
 
+function validRule(rule) {
+  return rule && ["id","trigger","condition","action"].every(key=>typeof rule[key]==="string") &&
+    typeof rule.enabled==="boolean" && Number.isFinite(rule.cooldownMinutes);
+}
+
 export function readDisciplineRules() {
   const saved = readJson(DISCIPLINE_RULES_KEY, null);
-  if (!Array.isArray(saved)) return DEFAULT_DISCIPLINE_RULES;
+  if (!Array.isArray(saved) || !saved.every(validRule)) return DEFAULT_DISCIPLINE_RULES;
   const savedById = new Map(saved.map((rule) => [rule.id, rule]));
   const presets = DEFAULT_DISCIPLINE_RULES.map((rule) => ({ ...rule, ...savedById.get(rule.id) }));
   const custom = saved.filter((rule) => !rule.preset && !DEFAULT_DISCIPLINE_RULES.some((item) => item.id === rule.id));
   return [...presets, ...custom];
 }
 
-export function saveDisciplineRules(rules) {
+export function saveDisciplineRules(rules, expected) {
+  const prior = JSON.parse(localStorage.getItem(DISCIPLINE_RULES_KEY) ?? "[]");
+  if (!Array.isArray(prior) || !prior.every(validRule) ||
+      JSON.stringify(readDisciplineRules()) !== JSON.stringify(expected)) throw Error("Rules changed");
   localStorage.setItem(DISCIPLINE_RULES_KEY, JSON.stringify(rules));
-}
-
-export function readDisciplineChecks() {
-  const checks = readJson(DISCIPLINE_CHECKS_KEY, []);
-  return Array.isArray(checks) ? checks : [];
-}
-
-export function saveDisciplineChecks(checks) {
-  localStorage.setItem(DISCIPLINE_CHECKS_KEY, JSON.stringify(checks.slice(0, 100)));
 }
 
 export function readActiveCooldown() {
   const cooldown = readJson(ACTIVE_COOLDOWN_KEY, null);
-  if (!cooldown || Number(cooldown.endsAt) <= Date.now()) {
-    localStorage.removeItem(ACTIVE_COOLDOWN_KEY);
+  const e = cooldown?.evaluation;
+  if (!e || !Number.isFinite(cooldown.endsAt) || cooldown.checkId!==e.id ||
+      !Array.isArray(e.flags) || !e.flags.every(flag=>typeof flag==="string") ||
+      !Array.isArray(e.matchedRules) || !e.matchedRules.every(validRule) ||
+      typeof e.action!=="string" || typeof e.readiness!=="string") return null;
+  if (cooldown.endsAt<=Date.now()) {
+    clearCooldown(cooldown.checkId);
     return null;
   }
   return cooldown;
 }
 
+export function clearCooldown(id) {
+  try {
+    if (readJson(ACTIVE_COOLDOWN_KEY,null)?.checkId===id) localStorage.removeItem(ACTIVE_COOLDOWN_KEY);
+  } catch { return false; }
+  return true;
+}
+
 export function saveActiveCooldown(cooldown) {
-  if (!cooldown) {
-    localStorage.removeItem(ACTIVE_COOLDOWN_KEY);
-    return;
-  }
-  localStorage.setItem(ACTIVE_COOLDOWN_KEY, JSON.stringify(cooldown));
+  localStorage.setItem(ACTIVE_COOLDOWN_KEY,JSON.stringify(cooldown));
 }
 
 export function createDisciplineRule({ trigger, condition, action, cooldownMinutes }) {
@@ -181,7 +188,7 @@ export function deriveDisciplineStats(checks, rules) {
   const followed = completed.filter((check) => check.followed).length;
   const reduced = completed.filter((check) => Number(check.urgeAfter) < Number(check.urgeBefore)).length;
   const delta = completed.length
-    ? completed.reduce((sum, check) => sum + Math.max(0, Number(check.urgeBefore) - Number(check.urgeAfter)), 0) / completed.length
+    ? completed.reduce((sum, check) => sum + (Number(check.urgeBefore) - Number(check.urgeAfter)), 0) / completed.length
     : 0;
   const triggerCounts = completed.reduce((map, check) => {
     map.set(check.trigger, (map.get(check.trigger) || 0) + 1);
@@ -199,13 +206,10 @@ export function deriveDisciplineStats(checks, rules) {
   };
 }
 
-const WORKFLOW_TRIGGER_MAP = {
-  fomo: "行情快速拉升",
-  loss: "亏损后想翻本",
-  sold: "卖飞后想追回",
-  review: "临时偏离计划",
-  snapshot: "其他"
-};
+export function urgeChange(reduction) {
+  if (reduction == null) return "—";
+  return reduction > 0 ? "↓ " + reduction : reduction < 0 ? "↑ " + Math.abs(reduction) : "0";
+}
 
 const TIME_BUCKETS = [
   { id: "late", label: "深夜", detail: "00:00-05:59", start: 0, end: 5 },
@@ -225,16 +229,6 @@ function periodStart(days, now) {
   return start.getTime();
 }
 
-function workflowTrigger(result) {
-  const mapped = WORKFLOW_TRIGGER_MAP[result.workflowId];
-  if (mapped !== "其他") return mapped || "其他";
-  const metric = String(result.metrics?.[0]?.value || "");
-  if (/看盘/.test(metric)) return "深夜疲惫看盘";
-  if (/收益|社交|他人/.test(metric)) return "群友或社媒刺激";
-  if (/冲动/.test(metric)) return "临时偏离计划";
-  return "其他";
-}
-
 function timeBucket(timestamp) {
   const hour = new Date(timestamp).getHours();
   return TIME_BUCKETS.find((bucket) => hour >= bucket.start && hour <= bucket.end)?.id || "evening";
@@ -248,39 +242,25 @@ function averageOrZero(values) {
   return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
 }
 
-export function deriveTriggerMap(checks, workflowResults, rules, days = 30, now = Date.now()) {
+export function deriveTriggerMap(checks, rules, days = 30, now = Date.now()) {
   const startAt = periodStart(days, now);
-  const endAt = new Date(now);
-  endAt.setHours(0, 0, 0, 0);
-  endAt.setDate(endAt.getDate() + 1);
-  const periodEnd = endAt.getTime();
-  const checkEvents = checks
-    .filter((check) => check.status === "completed" && eventTime(check) >= startAt && eventTime(check) < periodEnd)
+  const dayBoundary = offset => {
+    const date = new Date(startAt);
+    return date.setDate(date.getDate()+offset);
+  };
+  const events = checks
+    .filter((check) => check.status === "completed" && eventTime(check) >= startAt && eventTime(check) <= now)
     .map((check) => ({
       id: check.id,
-      source: "discipline",
       timestamp: eventTime(check),
       trigger: check.trigger || "其他",
-      intensity: Math.max(0, Math.min(100, Number(check.urgeBefore) * 10)),
+      intensity: Number(check.urgeBefore),
       reduction: Math.max(-10, Math.min(10, Number(check.urgeBefore) - Number(check.urgeAfter))),
       followed: Boolean(check.followed),
       matchedRuleIds: Array.isArray(check.matchedRuleIds) ? check.matchedRuleIds : [],
       outcome: check.outcome || "已记录"
     }));
-  const workflowEvents = workflowResults
-    .filter((result) => eventTime(result) >= startAt && eventTime(result) < periodEnd)
-    .map((result) => ({
-      id: result.id,
-      source: "workflow",
-      timestamp: eventTime(result),
-      trigger: workflowTrigger(result),
-      intensity: Math.max(0, Math.min(100, Number(result.score) || 0)),
-      reduction: null,
-      followed: null,
-      matchedRuleIds: [],
-      outcome: result.title
-    }));
-  const events = [...checkEvents, ...workflowEvents].sort((a, b) => b.timestamp - a.timestamp);
+  events.sort((a,b) => b.timestamp-a.timestamp);
   const triggerMap = new Map(DISCIPLINE_TRIGGERS.map((trigger) => [trigger, []]));
   events.forEach((event) => {
     const key = triggerMap.has(event.trigger) ? event.trigger : "其他";
@@ -313,17 +293,16 @@ export function deriveTriggerMap(checks, workflowResults, rules, days = 30, now 
   const trend = Array.from({ length: slotCount }, (_, index) => {
     const slotStartDay = Math.floor((index * days) / slotCount);
     const slotEndDay = Math.floor(((index + 1) * days) / slotCount);
-    const slotStart = startAt + slotStartDay * 24 * 60 * 60 * 1000;
-    const slotEnd = startAt + slotEndDay * 24 * 60 * 60 * 1000;
+    const slotStart = dayBoundary(slotStartDay);
+    const slotEnd = dayBoundary(slotEndDay);
     const items = events.filter((event) => event.timestamp >= slotStart && event.timestamp < slotEnd);
-    const disciplineItems = items.filter((item) => item.source === "discipline");
     return {
       label: days === slotCount ? formatShortDate(slotStart) : `${formatShortDate(slotStart)}-${formatShortDate(slotEnd - 1)}`,
       count: items.length,
       intensity: Math.round(averageOrZero(items.map((item) => item.intensity))),
-      reduction: Number(averageOrZero(disciplineItems.map((item) => item.reduction)).toFixed(1)),
-      adherence: disciplineItems.length
-        ? Math.round((disciplineItems.filter((item) => item.followed).length / disciplineItems.length) * 100)
+      reduction: Number(averageOrZero(items.map((item) => item.reduction)).toFixed(1)),
+      adherence: items.length
+        ? Math.round((items.filter((item) => item.followed).length / items.length) * 100)
         : null
     };
   });
@@ -332,7 +311,7 @@ export function deriveTriggerMap(checks, workflowResults, rules, days = 30, now 
 
   const ruleMap = new Map(rules.map((rule) => [rule.id, rule]));
   const protocolMap = new Map();
-  checkEvents.forEach((event) => {
+  events.forEach((event) => {
     event.matchedRuleIds.forEach((id) => {
       if (!ruleMap.has(id)) return;
       if (!protocolMap.has(id)) protocolMap.set(id, []);
@@ -347,35 +326,32 @@ export function deriveTriggerMap(checks, workflowResults, rules, days = 30, now 
       averageReduction: Number(averageOrZero(items.map((item) => item.reduction)).toFixed(1)),
       adherence: Math.round((items.filter((item) => item.followed).length / items.length) * 100)
     }))
-    .sort((a, b) => b.averageReduction - a.averageReduction || b.adherence - a.adherence);
+    .sort((a,b) => b.count-a.count);
 
-  const completedChecks = checkEvents.length;
+  const completedChecks = events.length;
   const adherence = completedChecks
-    ? Math.round((checkEvents.filter((event) => event.followed).length / completedChecks) * 100)
+    ? Math.round((events.filter((event) => event.followed).length / completedChecks) * 100)
     : 0;
-  const averageReduction = Number(averageOrZero(checkEvents.map((event) => event.reduction)).toFixed(1));
+  const averageReduction = Number(averageOrZero(events.map((event) => event.reduction)).toFixed(1));
   const topTrigger = triggerStats[0] || null;
   const topTime = [...timeStats].sort((a, b) => b.count - a.count || b.averageIntensity - a.averageIntensity)[0];
-  const bestProtocol = protocolStats[0] || null;
-  const confidence = events.length >= 10 ? "画像已稳定" : events.length >= 4 ? "形成初步轮廓" : "正在建立画像";
+  const confidence = "本机记录 · 不推断因果";
   const insight = events.length
-    ? `过去 ${days} 天，你最常在“${topTrigger.trigger}”时进入高负荷状态${topTime.count ? `，${topTime.label}出现得最多` : ""}。${completedChecks ? `完成纪律检查后，冲动平均变化 ${averageReduction > 0 ? `下降 ${averageReduction}` : averageReduction < 0 ? `上升 ${Math.abs(averageReduction)}` : "为 0"} 档。` : "继续完成交易前检查后，地图会开始验证哪些协议真正有效。"}`
-    : "还没有足够记录。完成第一次交易前检查，触发地图就会从真实行为开始生长。";
+    ? `过去 ${days} 天，记录“${topTrigger.trigger}”共 ${topTrigger.count} 次。全部 ${events.length} 次检查中，冲动强度前后平均${averageReduction > 0 ? `下降 ${averageReduction} 档` : averageReduction < 0 ? `上升 ${Math.abs(averageReduction)} 档` : "没有变化"}。记录时间不一定是冲动出现的时间。`
+    : "还没有本机纪律检查记录。空白日期不作判断。";
   const focus = !events.length
-    ? "从最常见的一次冲动开始，不需要一次记录所有问题。"
+    ? "自然遇到时再记录，无需为了练习下单。"
     : completedChecks < 3
-      ? `优先为“${topTrigger.trigger}”连续记录 3 次冷静前后变化。`
+      ? "先核对这一次的触发点和行动。记录还少，暂时别把它当成规律。"
       : adherence < 70
-        ? "下一阶段只守住一条最容易执行的协议，先提高执行稳定性。"
+        ? "找最近一次没有执行的记录，把当时最难的动作缩短成一步。"
         : averageReduction <= 0
-          ? "现有冷静动作还没有明显降低冲动，可以缩小动作并延长离屏时间。"
-          : `继续保留“${bestProtocol?.rule?.trigger || topTrigger.trigger}”对应的有效协议。`;
+          ? "回看一次冲动没有减轻的经历，看看是否需要更早离开刺激源。"
+          : "回看一次冲动减轻的经历，记录当时做了什么、环境有哪些变化。";
 
   return {
     days,
     events,
-    checkEvents,
-    workflowEvents,
     triggerStats,
     timeStats,
     trend,
@@ -386,7 +362,6 @@ export function deriveTriggerMap(checks, workflowResults, rules, days = 30, now 
     averageReduction,
     topTrigger,
     topTime,
-    bestProtocol,
     confidence,
     insight,
     focus

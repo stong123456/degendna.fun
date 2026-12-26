@@ -1,4 +1,5 @@
-import { activePlan, localDay, outcomes, reasons, readHabits, updateHabits, weekFor } from './habit-store.js';
+import { activePlan, localDay, outcomes, reasons, readHabits, updateHabits, practiceWindow } from './habit-store.js';
+import { monthPanel } from './practice-profile.js';
 import { practice } from './trading-practice.js';
 import { tradingRule } from './trading-guidance.js';
 import { resetTools } from './reset.js';
@@ -128,7 +129,8 @@ export function habitLinks(el,icon,open,area) {
   return el('div',{class:'habit-links'},[
     current ? plain(el,[icon('bookmark'),'继续练习',icon('arrow-right')],()=>open('today')) :
       area === 'reset' ? plain(el,[icon('bookmark'),'挑一个交易练习'],()=>open('new')) : null,
-    area !== 'home' && history ? plain(el,'练习回看 · 近 7 天',()=>open('week')) : null
+    area !== 'home' && history ? plain(el,'练习回看 · 近 7 天',()=>open('week')) : null,
+    area === 'trading' && history ? plain(el,'30 天档案',()=>open('month')) : null
   ]);
 }
 
@@ -139,8 +141,9 @@ const ideas = {
   unclear:'把触发点换成一个能看见的瞬间，如手指移到确认键时。',
   interrupted:'先记下停在哪一步。回来后从这一步继续核对。'
 };
-function feedback({common,counts,events}) {
+function feedback({common,leading,counts,events}) {
   if (!events.length) return '这段时间没有相关记录。没有遇到就留空，无需为了练习而交易。';
+  if (leading.length>1) return '有几种困难一样常见。' + leading.map(k=>'“'+reasons[k]+'”').join('、') + '各有 ' + common[1] + ' 次。挑最近遇到的一种，先解决这一步。';
   if (common) return '在做了一部分或没做到的记录里，有 ' + common[1] + ' 次选了“' + reasons[common[0]] + '”。' + ideas[common[0]];
   if (counts.part || counts.missed) return '回想最近一次停在了哪里。下一次把最难的那一步单独拿出来试。';
   if (counts.done) return '回想一次做到的时刻，是什么让你及时想起这个动作？下次保留这个提醒。';
@@ -201,9 +204,8 @@ function eventForm(el,plan,save,existing = null) {
     more,error,submit,el('small',{},'只在点击保存后记入本机，未加密。没有下单也可以记录。')
   ]);
 }
-function weekPanel(el,plan,data) {
-  const week = weekFor(data,plan.id);
-  const {days,events,counts} = week;
+function weekPanel(el,week) {
+  const {plan,days,events,counts} = week;
   const simpler = !plan.to && (counts.part || counts.missed) ? original(plan).smaller : null;
   return el('section',{class:'habit-week'},[
     el('div',{class:'habit-row'},[
@@ -211,7 +213,7 @@ function weekPanel(el,plan,data) {
       el('small',{},formatDay(days[0]) + ' – ' + formatDay(days[6]))
     ]),
     el('div',{class:'habit-days','aria-label':'各日记录次数'},days.map((day,i)=>{
-      const n = events.filter(e=>e.day === day).length;
+      const n = week.daily.get(day);
       return el('div',{class:(n?'has-event ':'')+(i === 6?'is-today':''),'aria-label':day + (n?' 记录 '+n+' 次':' 无记录')},[
         el('small',{},i === 6?'今天':formatDay(day)),el('strong',{},n || '–')
       ]);
@@ -228,7 +230,11 @@ function weekPanel(el,plan,data) {
 export function habitView(el,icon,{tab,openTool,setRoute,focusSection}) {
   const root = el('section',{class:'habits',tabindex:'-1'});
   let snapshot,filter = '',message = '';
-  let week = tab === 'week';
+  let page = tab;
+  function switchPage(next) {
+    page=next; filter=''; reload();
+    root.querySelector('.habit-tabs [aria-pressed=true]')?.focus({preventScroll:true});
+  }
   const reload = () => {
     message = '';
     try { snapshot = readHabits(); }
@@ -248,15 +254,15 @@ export function habitView(el,icon,{tab,openTool,setRoute,focusSection}) {
     const header = el('header',{class:'workspace-head'},[
       el('h2',{},'我的交易练习'),plain(el,'返回交易改善',()=>setRoute('trading'))
     ]);
-    const tabs = el('div',{class:'habit-tabs',role:'group','aria-label':'查看练习'},[
-      el('button',{'aria-pressed':!week,onclick:()=>{if(week){week=false;filter='';reload();}}},'当前练习'),
-      el('button',{'aria-pressed':week,onclick:()=>{week=true;filter='';reload();}},'近 7 天回看')
-    ]);
+    const week = page==='week', month = page==='month';
+    const tabs = el('div',{class:'habit-tabs',role:'group','aria-label':'查看练习'},
+      [['today','当前练习'],['week','近 7 天回看'],['month','30 天档案']].map(([key,label])=>
+        el('button',{'aria-pressed':page===key,onclick:()=>{if(page!==key) switchPage(key);}},label)));
     const status = el('p',{role:'status',class:'habit-result'},message);
     message = '';
     const error = el('p',{role:'alert'});
     const create = (plan,small = false) => openHabitEditor(el,plan ? original(plan) : null,()=>{
-      week=false;filter='';reload();
+      switchPage('today');
       statusNote('新练习已保存在本机。下一次从首页点「继续练习」就能找到。');
     },{small,expected:raw});
     function statusNote(text) {
@@ -295,13 +301,14 @@ export function habitView(el,icon,{tab,openTool,setRoute,focusSection}) {
       ]),
       el('p',{},p.cue),el('h3',{},p.action)
     ]);
-    const review = p => {
-      const items = data.events.filter(e=>e.plan === p.id).sort((a,b)=>b.day.localeCompare(a.day));
-      return el('article',{class:'habit-card habit-round'},[
-        planCopy(p),weekPanel(el,p,data),
+    const review = round => {
+      const p = round.plan;
+      const items = round.all.sort((a,b)=>b.day.localeCompare(a.day));
+      return el('article',{class:'habit-card habit-round',id:'round-'+p.id},[
+        planCopy(p),weekPanel(el,round),
         el('div',{class:'habit-controls'},p.to ?
           [plain(el,'再练一次',()=>create(p)),plain(el,'补记这轮',()=>addPast(p))] :
-          [plain(el,'原样继续',()=>{week=false;filter='';render(true);},'habit-main'),
+          [plain(el,'原样继续',()=>{page='today';filter='';render(true);},'habit-main'),
            plain(el,'把动作改小',()=>create(p,true),'secondary'),finish(p)]),
         el('details',{class:'habit-history'},[
           el('summary',{},'本轮全部记录 · '+items.length+' 次'),
@@ -316,22 +323,29 @@ export function habitView(el,icon,{tab,openTool,setRoute,focusSection}) {
       ]);
     };
     const empty = el('article',{class:'habit-card'},[
-      el('h3',{},week ? '这段时间没有相关记录' : '选一个想改变的交易习惯'),
+      el('h3',{},week || month ? '这段时间没有相关记录' : '选一个想改变的交易习惯'),
       el('p',{},'从你最熟悉的一个情境开始。一次只保留一条进行中的练习。'),
       plain(el,'挑一个交易练习',()=>create(null),'habit-main')
     ]);
     let content;
-    if (week && data.plans.length) {
+    if ((week || month) && data.plans.length) {
+      const period = practiceWindow(data,month?30:7,new Date(),filter);
+      const showWeek = plan=>{
+        page='week';filter=plan.topic;render();
+        const history = document.getElementById('round-'+plan.id).querySelector('details');
+        history.open = true;
+        focusSection(history.querySelector('summary'));
+      };
       const options = Object.fromEntries(data.plans.map(p=>[p.topic,labels[p.topic]]));
       const select = el('select',{'aria-label':'按情境筛选',onchange:e=>{
         filter=e.target.value;render();root.querySelector('select')?.focus();
       }},choices(el,{'':'全部情境',...options},filter));
       content = [
         el('div',{class:'habit-filter'},[
-          el('small',{},'按本机日期看今天和此前六天。每轮单独统计，空白不代表没做到。'),
+          el('small',{},month?'按本机日期看最近 30 天，每轮分开回顾。':'按本机日期看今天和此前六天。每轮单独统计，空白不代表没做到。'),
           select
         ]),
-        ...data.plans.filter(p=>!filter || p.topic === filter).map(review)
+        ...(month ? monthPanel(el,period,{planCopy,create,showWeek,setRoute}) : [...period.rounds.values()].map(review))
       ];
     } else if (!active || week) content = [empty];
     else {
@@ -357,7 +371,6 @@ export function habitView(el,icon,{tab,openTool,setRoute,focusSection}) {
     root.replaceChildren(header,tabs,status,error,...content,
       el('small',{class:'habit-foot'},'仅统计你主动保存的经历。练习和独立工具分开记录，不提供买卖信号。当前浏览器最多保留 100 轮、1000 次记录。'),
       plain(el,'隐私与备份',()=>setRoute('privacy')));
-    window.lucide?.createIcons();
     if (move) focusSection(root);
   }
   reload();

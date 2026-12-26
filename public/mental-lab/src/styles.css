@@ -886,3 +886,35 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .habit-advice strong,.habit-check summary { color:var(--trade); }
 .habit-check summary { font-size:14px; cursor:pointer; line-height:1.7; }
 .habit-check p { margin-top:8px; }
+
+/* A one-off check, visually distinct from stored practice rounds. */
+.pretrade-start { background:var(--trade-light); color:var(--trade); margin-bottom:16px; }
+.pretrade-intro { font-size:14px; color:var(--read); }
+.pretrade-field + .pretrade-field,.pretrade-also { border-top:1px solid var(--line); padding-top:16px; }
+.pretrade-field h3,.pretrade-also h3 { font-size:16px; margin-bottom:10px; }
+.pretrade-field h3 span { color:var(--trade); margin-right:10px; font-size:13px; font-variant-numeric:tabular-nums; }
+.pretrade-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.pretrade-options button:last-child:nth-child(odd) { grid-column:1 / -1; }
+.pretrade-options button { font-size:14px; line-height:1.5; padding:9px 12px; text-align:left; }
+.pretrade-alert:not(:empty) { margin-top:12px; background:var(--subtle); padding:14px 16px 4px; border-left:3px solid var(--red); border-radius:6px; font-size:14px; }
+.pretrade-result .habit-copy h3 { margin-top:10px; }
+.pretrade-result .habit-copy p { margin-top:10px; color:var(--ink); }
+.pretrade-also p { font-size:15px; color:var(--read); }
+@media(max-width:540px) {
+  .pretrade-options button { font-size:13px; padding:8px; }
+  .habit-tabs { gap:clamp(8px,3vw,16px); }
+  .habit-tabs button { font-size:14px; padding:0; }
+}
+
+.profile-summary p strong { color:var(--trade); font-size:20px; }
+.profile-days { display:grid; grid-template-columns:repeat(10,minmax(0,1fr)); gap:5px; }
+.profile-days > div { display:grid; text-align:center; border-radius:7px; padding:6px 0; gap:2px; background:var(--bg); color:var(--muted); font-variant-numeric:tabular-nums; }
+.profile-days small { font-size:11px; }
+.profile-days .recorded { color:var(--trade); background:var(--trade-light); }
+.profile-days div:last-child { box-shadow:inset 0 0 0 1px var(--trade); }
+.profile-round .habit-advice p { margin-top:6px; color:var(--ink); }
+.profile-round .habit-form { margin-top:12px; }
+.habit-history summary { scroll-margin:90px; }
+@media(max-width:620px) {
+  .profile-days { grid-template-columns:repeat(5,minmax(0,1fr)); }
+}

@@ -54,7 +54,9 @@ export async function serveStatic(req, res, url) {
       // revalidate unversioned code and manifests together after deployment.
       const tag = '"' + info.size + '-' + info.mtimeNs + '-' + info.ino + '"';
       headers.etag = 'W/' + tag;
-      headers['cache-control'] = ['.png', '.ico'].includes(ext) ? 'public, max-age=3600' : 'no-cache';
+      const bundled = /^\/xiaojing\/assets\/[\w-]+-[\w-]{8}\.(js|css)$/.test(pathname);
+      headers['cache-control'] = bundled ? 'public, max-age=31536000, immutable'
+        : ['.png', '.ico'].includes(ext) ? 'public, max-age=3600' : 'no-cache';
       const candidates = (req.headers['if-none-match'] || '').split(',');
       if (candidates.some(item => item.trim() === '*' || item.trim().replace(/^W\//, '') === tag)) {
         res.writeHead(304, headers);

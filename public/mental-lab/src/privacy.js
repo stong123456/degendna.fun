@@ -1,13 +1,12 @@
 import { HABIT_KEY, localDay, validateHabits, withHabitLock } from "./habit-store.js";
 import { localStore } from "./storage.js";
 import { assessmentMap, contextQuestions } from "./assessments.js";
-import { scoreAssessment, isAnswer } from "./scoring.js";
+import { scoreAssessment, isAnswer, isCurrentRecord } from "./scoring.js";
 import { readMoodRecords, MOOD_KEY } from "./care-tools.js";
 import { readReset, RESET_KEY } from "./reset.js";
 export const REPORT_KEY = "degendna-mental-lab-records";
 export const DRAFT_KEY = "degendna-mental-lab-draft-v1";
 export const PRIVATE_KEYS = [REPORT_KEY, DRAFT_KEY, MOOD_KEY, RESET_KEY, HABIT_KEY];
-const contextIds = new Set(contextQuestions.map((q) => q.id));
 export function safeContext(context = {}) {
   return Object.fromEntries(
     contextQuestions.flatMap((q) =>
@@ -19,7 +18,8 @@ export function safeContext(context = {}) {
 }
 export function writeDraft(id, answers, context, storage) {
   const a = assessmentMap[id];
-  if (!a || a.safetyOnly || context.safety === "yes")
+  if (!a || a.safetyOnly || context.safety === "yes" ||
+      a.items.some(i=>i.riskFlag && isAnswer(answers[i.id]) && answers[i.id]>0))
     throw Error("不可保存这类内容");
   const clean = Object.fromEntries(
     a.items
@@ -44,7 +44,11 @@ export function readDraft(storage) {
     if (
       !a ||
       a.safetyOnly ||
+      typeof d.id !== "string" ||
       d.version !== a.version ||
+      Array.isArray(d.answers) || Array.isArray(d.context) ||
+      d.context?.safety === "yes" ||
+      typeof d.at !== "string" ||
       !d.answers ||
       typeof d.answers !== "object" ||
       !d.context ||
@@ -57,7 +61,11 @@ export function readDraft(storage) {
         .filter((i) => isAnswer(d.answers[i.id]) || d.answers[i.id] === "skip")
         .map((i) => [i.id, d.answers[i.id]]),
     );
-    return { ...d, answers, context: safeContext(d.context) };
+    const context = safeContext(d.context);
+    if (Object.keys(answers).length !== Object.keys(d.answers).length ||
+        Object.keys(context).length !== Object.keys(d.context).length ||
+        a.items.some(i=>i.riskFlag && answers[i.id]>0)) return null;
+    return {id:d.id,version:a.version,at:d.at,answers,context};
   } catch {
     return null;
   }
@@ -80,6 +88,16 @@ export function privateSnapshot(storage) {
   };
 }
 // Imported reports are reconstructed from whitelisted item IDs and values, never rendered as supplied.
+export function rebuildReport(row) {
+  if (!isCurrentRecord(row))
+    throw Error("备份含不支持的旧版或无效报告，未导入。");
+  const answers = Object.fromEntries(row.domains.flatMap(d=>d.evidence.map(e=>[e.id,e.value])));
+  const context = Object.fromEntries(row.context.map(e=>[e.id,e.value]));
+  const result = scoreAssessment(assessmentMap[row.id], answers, context);
+  if (result.safetyTriggered) throw Error("不可恢复安全支持内容。");
+  return {...result,createdAt:row.createdAt,skipped:row.skipped};
+}
+
 export function validateBackup(data) {
   if (
     !data ||
@@ -103,45 +121,7 @@ export function validateBackup(data) {
   if (v[REPORT_KEY] !== undefined) {
     if (!Array.isArray(v[REPORT_KEY]) || v[REPORT_KEY].length > 100)
       throw Error("自查记录格式错误。");
-    out[REPORT_KEY] = v[REPORT_KEY].map((row) => {
-      const a = assessmentMap[row?.id];
-      if (
-        !a ||
-        a.safetyOnly ||
-        row.version !== a.version ||
-        !Array.isArray(row.domains) ||
-        !Number.isFinite(Date.parse(row.createdAt))
-      )
-        throw Error("备份含不支持的旧版或无效报告，未导入。");
-      const evidence = row.domains.flatMap((d) =>
-          Array.isArray(d?.evidence) ? d.evidence : [],
-        ),
-        allowed = new Set(a.items.map((i) => i.id)),
-        seen = new Set();
-      const answers = {};
-      for (const e of evidence) {
-        if (!e || !allowed.has(e.id) || !isAnswer(e.value) || seen.has(e.id))
-          throw Error("报告回答不完整或无效。");
-        seen.add(e.id);
-        answers[e.id] = e.value;
-      }
-      if (!Array.isArray(row.context)) throw Error("缺少情境记录。");
-      const context = Object.fromEntries(
-        row.context
-          .filter((e) => e && contextIds.has(e.id))
-          .map((e) => [e.id, e.value]),
-      );
-      return {
-        ...scoreAssessment(a, answers, safeContext(context)),
-        createdAt: row.createdAt,
-        skipped:
-          Number.isInteger(row.skipped) &&
-          row.skipped >= 0 &&
-          row.skipped <= a.items.length - evidence.length
-            ? row.skipped
-            : 0,
-      };
-    });
+    out[REPORT_KEY] = v[REPORT_KEY].map(rebuildReport);
   }
   if (v[MOOD_KEY] !== undefined) {
     const s = { getItem: () => JSON.stringify(v[MOOD_KEY]) };

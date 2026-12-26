@@ -4,7 +4,7 @@
 
 DegenDNA 帮助成年交易者回看自己做决定的过程，也为想了解睡眠、情绪、压力或生活变化的人提供独立的心理自测。无需登录，自查在浏览器内完成，不提供诊断或投资建议。
 
-**当前开发版 v2.4.0** 将交易改善和心理自测并列放在首页。两页合计 22 套原创自查、401 道题。报告从一次具体回答出发，给出优先处理的事、下一步和复盘方法。交易者可以保存一条练习，下次遇到时记录做法，再按情境回看近 7 天。正式站和 TapeGit 目前仍是 v2.3.1，含 18 套自查、353 道题。
+**当前开发版 v2.4.0** 将交易改善和心理自测并列放在首页。两页合计 22 套原创自查、401 道题。报告从一次具体回答出发，给出优先处理的事、下一步和复盘方法。交易者可以在决定前快速检查当下状态，也可以保存一条练习，按情境回看近 7 天或 30 天。正式站和 TapeGit 目前仍是 v2.3.1，含 18 套自查、353 道题。
 
 [打开网站](https://degendna.fun/) · [交易心理](https://degendna.fun/?page=trading) · [隐私与备份](https://degendna.fun/?page=privacy) · [安全支持](https://degendna.fun/?page=safety)
 
@@ -14,6 +14,7 @@ DegenDNA 帮助成年交易者回看自己做决定的过程，也为想了解�
 
 | 想做什么 | 入口 | 你会得到什么 |
 | --- | --- | --- |
+| 现在很想下单 | [交易前检查](http://127.0.0.1:8787/?page=pretrade) | 4 个可跳过的问题，帮助核对资金来源、动机、判断边界和注意力。离开页面即清空 |
 | 改善交易习惯 | [交易改善](http://127.0.0.1:8787/?page=trading) | 8 个交易情境。每个情境有一项练习和一套 12 题专题。也可以用 50 题综合自查回顾最近 30 天 |
 | 看看最近的状态 | [心理自测](http://127.0.0.1:8787/?page=library) | 7 套日常状态和 6 套生活场景自查。无需交易经历，可查看每个题组的原题和回答 |
 | 轻松玩一轮 | [Play](http://127.0.0.1:8787/?page=play) | 8 个想象情境，一张可预览、下载的娱乐风格卡 |
@@ -27,6 +28,8 @@ DegenDNA 帮助成年交易者回看自己做决定的过程，也为想了解�
 2. 可以自己改写，或换个更小的动作。「只试这一次」不保存。选「只把这条练习存到本机」后，首页会出现「继续练习」，不会直接显示约定内容。保存练习和保存报告相互独立。
 3. 当时或之后从[我的交易练习](http://127.0.0.1:8787/?page=habits)选发生日和执行情况，可以补充遇到的困难。看过预览后点「保存这次记录」。同一天可记多次。「今天没遇到」不记次数，「记不清」单列。
 4. 「近 7 天回看」按本机日期逐轮统计。展开「本轮全部记录」可修改、删除或查看更早的记录。继续、改小或结束都由自己决定。更换练习会保留此前的记录，按原文分开看。
+5. 「30 天档案」按情境筛选。比如，三次未完成中有两次选了「当时太急」，可以试着在手指移到确认键时先移开手，读一遍原计划。每轮都能点「核对本轮记录」找回原始经历。
+6. 如果想继续复盘，展开「准备一段复盘提问」。草稿只带情境名称和本轮汇总次数。打开小镜不会带上草稿，是否复制、粘贴和发送均由你决定。
 
 练习无需实际下单，不接交易账户，也不计算纪律分、胜率或收益。
 
@@ -53,7 +56,7 @@ DegenDNA 帮助成年交易者回看自己做决定的过程，也为想了解�
 
 - **本机记录**。草稿、报告、心情、Reset 和交易练习都需主动保存。本机记录未加密。清除网站数据或更换设备可能导致丢失。新版加密备份需要 v2.4.0 或以上版本恢复。确认恢复会替换五类数据，**使用旧版备份会清空本机交易练习**，请先核对提示。
 - **可选账号**。邮箱链接用于登录和管理个人资料。登录不会同步或恢复自查记录，注销也不会清除本机记录。
-- **小镜 AI**。[小镜](https://degendna.fun/xiaojing/)仅在你点击读取后展示最近的自查报告。读取本身不会发送给模型。主动提交的对话会按所选模型配置处理，详见[接入说明](apps/xiaojing-ai/docs/INTEGRATION.md)。
+- **小镜 AI**。[小镜](https://degendna.fun/xiaojing/)仅在你点击读取后展示最近的自查报告。读取本身不会发送给模型。启用在线模型后，发送时会附上当前设置下最近至多 5 轮连续在线对话。安全支持、本地回复、恢复的历史和自查结果不会自动加入，详见[接入说明](apps/xiaojing-ai/docs/INTEGRATION.md)。
 - **公开内容**。Play 卡片、钱包报告和排行榜不使用心理自查结果。公开版本只包含程序、题库、说明与工具。
 
 ## 本地开发
@@ -71,7 +74,7 @@ npm run dev
 
 | 修改范围 | 源码与验证 |
 | --- | --- |
-| 主站、题库、报告和工具 | [public/mental-lab/src](public/mental-lab/src) 使用原生 ES 模块。修改首页、图标或公开核心后运行 `npm run build:release`，一并提交更新的网页清单 |
+| 主站、题库、报告和工具 | [public/mental-lab/src](public/mental-lab/src) 使用原生 ES 模块。调整图标时修改 [构建清单](scripts/build-icons.mjs) 并运行 `npm run build:icons`。修改首页、图标或公开核心后运行 `npm run build:release`，一并提交更新的网页清单 |
 | 小镜 AI | [apps/xiaojing-ai](apps/xiaojing-ai) 是 React 源码。先运行 `npm ci --prefix apps/xiaojing-ai`，再运行 `npm run build:xiaojing`，提交 `public/xiaojing/` 产物 |
 | 服务端 | [server.mjs](server.mjs) 负责路由及历史钱包 API。[账号](account-api.mjs)、[模型代理](xiaojing-api.mjs)、[静态文件](static-files.mjs)和[独立网关](deweb-gateway.mjs)分别维护 |
 | 提交前 | `npm run check` 运行 Node 测试和产品检查。界面改动还需按[验收流程](docs/product-lines/AUDIT.md)检查三种主题、桌面和手机 |
@@ -85,4 +88,4 @@ npm run dev
 
 ## 维护资料
 
-[产品约定](docs/product-lines/PRODUCT.md) · [交易专题原题](docs/product-lines/QUESTION_BANK.md) · [解读审阅](docs/product-lines/RESULT-AUDIT.md) · [历史部署](docs/product-lines/DEPLOYMENT.md) · [钱包 API](docs/wallet-services.md)
+[本轮代码检查](docs/product-lines/CODE-REVIEW.md) · [产品约定](docs/product-lines/PRODUCT.md) · [交易专题原题](docs/product-lines/QUESTION_BANK.md) · [解读审阅](docs/product-lines/RESULT-AUDIT.md) · [历史部署](docs/product-lines/DEPLOYMENT.md) · [钱包 API](docs/wallet-services.md)

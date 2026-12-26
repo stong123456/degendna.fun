@@ -17,9 +17,10 @@ export function localDay(date = new Date()) {
 }
 
 // Calendar days, including the local day of capture. Never subtract 24-hour durations.
-export function lastSeven(now = new Date()) {
-  return Array.from({length:7}, (_,i) => localDay(new Date(now.getFullYear(),now.getMonth(),now.getDate()-6+i,12)));
+export function calendarDays(length, now = new Date()) {
+  return Array.from({length}, (_,i) => localDay(new Date(now.getFullYear(),now.getMonth(),now.getDate()-length+1+i,12)));
 }
+export const lastSeven = now => calendarDays(7,now);
 
 function validDay(day) {
   if (typeof day !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(day)) return false;
@@ -68,17 +69,41 @@ export function readHabits(storage = localStore) {
   return {raw, data:validateHabits(parsed)};
 }
 
-export function weekFor(data, planId, now = new Date()) {
-  const days = lastSeven(now);
-  const events = data.events.filter(e => e.plan === planId && days.includes(e.day));
-  const counts = Object.fromEntries(Object.keys(outcomes).map(k => [k,0]));
-  const obstacles = {};
-  for (const e of events) {
-    counts[e.outcome]++;
-    if (e.reason && ['part','missed'].includes(e.outcome)) obstacles[e.reason] = (obstacles[e.reason] || 0) + 1;
+// Build day and plan indexes together. All outcome counts stay within one round.
+export function practiceWindow(data, length, now = new Date(), topic = '') {
+  const days = calendarDays(length,now);
+  const daily = new Map(days.map(day=>[day,0]));
+  const rounds = new Map();
+  for (const plan of data.plans) {
+    if (topic && plan.topic !== topic) continue;
+    const counts = Object.fromEntries(Object.keys(outcomes).map(k=>[k,0]));
+    rounds.set(plan.id,{plan,days,counts,events:[],all:[],obstacles:{},daily:new Map()});
   }
-  const common = Object.entries(obstacles).sort((a,b) => b[1]-a[1])[0];
-  return {days, events, counts, common};
+  let total = 0;
+  for (const e of data.events) {
+    const round = rounds.get(e.plan);
+    if (!round) continue;
+    round.all.push(e);
+    if (!daily.has(e.day)) continue;
+    total++;
+    daily.set(e.day,daily.get(e.day)+1);
+    round.events.push(e);
+    round.daily.set(e.day,(round.daily.get(e.day)||0)+1);
+    round.counts[e.outcome]++;
+    if (e.reason && (e.outcome==='part' || e.outcome==='missed')) {
+      round.obstacles[e.reason] = (round.obstacles[e.reason]||0)+1;
+    }
+  }
+  for (const r of rounds.values()) {
+    const ordered = Object.entries(r.obstacles).sort((a,b)=>b[1]-a[1]);
+    r.common = ordered[0];
+    r.leading = ordered.filter(([,n])=>n===r.common[1]).map(([code])=>code);
+  }
+  return {days,daily,total,activeDays:[...daily.values()].filter(Boolean).length,rounds};
+}
+
+export function weekFor(data, planId, now = new Date()) {
+  return practiceWindow(data,7,now).rounds.get(planId);
 }
 
 const conflict = '另一页已更改练习。当前输入仍保留，请核对后重新打开练习。';

@@ -1,4 +1,4 @@
-import { validateBackup, REPORT_KEY } from '../../../public/mental-lab/src/privacy.js';
+import { rebuildReport, REPORT_KEY } from '../../../public/mental-lab/src/privacy.js';
 import { useState } from 'react';
 import { chronologicalRecords, isCurrentRecord } from '../../../public/mental-lab/src/scoring.js';
 import { recentType } from '../../../public/mental-lab/src/recent-type.js';
@@ -16,9 +16,7 @@ export default function RecentReportWorkspace({ theme }) {
       const rows = JSON.parse(localStorage.getItem(REPORT_KEY) ?? '[]');
       if (!Array.isArray(rows) || rows.length > 100) throw Error('无法读取本地记录');
       const latest = chronologicalRecords(rows).find(isCurrentRecord);
-      const rebuilt = latest && validateBackup({
-        format: 'degendna-private-backup', version: 1, values: { [REPORT_KEY]: [latest] }
-      })[REPORT_KEY][0];
+      const rebuilt = latest && rebuildReport(latest);
       setReport(rebuilt ? humanizeReport(rebuilt) : null);
       setMessage(latest ? '已读取本机记录，没有发给模型。' : '这里还没有保存过新版自查。你可以先去自测库，愿意时再选择本地保存。');
     } catch { setReport(null); setMessage('暂时无法读取本机记录，你仍可以直接去做自查。'); }

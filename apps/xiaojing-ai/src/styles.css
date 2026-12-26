@@ -3723,9 +3723,11 @@ button:disabled {
     padding-inline: 16px;
   }
 
-  .workflow-topline > span {
-    display: none;
-  }
+  .workflow-topline { flex-wrap:wrap; gap:6px; }
+  .workflow-topline > span { font-size:11px; }
+  .conversation-meta { height:auto; min-height:42px; gap:6px; }
+  .conversation-meta b { flex:none; }
+  .conversation-meta span { overflow-wrap:anywhere; }
 
   .workflow-head {
     align-items: flex-start;
@@ -3986,3 +3988,9 @@ button:disabled {
     width: 100%;
   }
 }
+
+.discipline-form-head select { font:inherit; color:var(--text); background:var(--surface); border:1px solid var(--line); border-radius:8px; padding:10px 12px; min-width:96px; }
+.discipline-primary:disabled { opacity:.55; cursor:not-allowed; }
+.cooldown-consent { font-size:12px; color:var(--text-soft); line-height:1.6; }
+.cooldown-consent input { vertical-align:middle; margin-right:6px; }
+.discipline-privacy { grid-column:1 / -1; color:var(--text-soft); font-size:13px; }

@@ -121,6 +121,11 @@ export function tradingView(el, icon, { selected, select, start, openTool, setRo
         '综合自查 · ' + full.items.length + ' 题', icon('arrow-up-right')
       ])
     ]),
+    el('button',{class:'practice-link pretrade-start',onclick:()=>setRoute('pretrade')},[
+      icon('list-checks'),el('span',{},[
+        el('strong',{},'交易前检查'),el('small',{},'4 个问题，先看看是什么在催你行动')
+      ]),icon('arrow-right')
+    ]),
     habitNav, choices, panel,
     el('button', {class: 'practice-link open-mental', onclick: () => setRoute('library')}, [
       icon('heart-pulse'),

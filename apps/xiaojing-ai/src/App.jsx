@@ -1,3 +1,5 @@
+import { modelMessages, reviewPair } from "./conversation.js";
+import { historyList, validDate } from "./history.js";
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
@@ -8,13 +10,11 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
-  ClipboardCheck,
   Clock3,
   ExternalLink,
   Eye,
   EyeOff,
   Flame,
-  Hand,
   HeartPulse,
   House,
   LifeBuoy,
@@ -41,7 +41,6 @@ import {
   crisisMessage,
   detectCrisis,
   localCompanionReply,
-  personaInterpretation,
   readToneMode,
   saveToneMode,
   scenarioSeed,
@@ -58,31 +57,26 @@ import {
 } from "./providers.js";
 import ClinicHome from "./ClinicHome.jsx";
 import { THEMES, readMentalTheme, applyMentalTheme, mentalLink } from './mental-theme.js';
-import DisciplineWorkspace from "./DisciplineWorkspace.jsx";
-import WorkflowRunner from "./WorkflowRunner.jsx";
 import {
   completeDisciplineCheck,
   deriveDisciplineStats,
-  readDisciplineChecks,
+  DISCIPLINE_CHECKS_KEY,
+  ACTIVE_COOLDOWN_KEY,
   readDisciplineRules,
-  saveDisciplineChecks,
   saveDisciplineRules
 } from "./discipline.js";
 import {
   deriveStatusCard,
-  readWorkflowResults,
-  saveWorkflowResults,
+  WORKFLOW_STORAGE_KEY,
   WORKFLOWS
 } from "./workflows.js";
 import { localizeWorkflowResult, readXiaojingLanguage, saveXiaojingLanguage, xc } from "./i18n.js";
 
+const DisciplineWorkspace = lazy(() => import("./DisciplineWorkspace.jsx"));
+const WorkflowRunner = lazy(() => import("./WorkflowRunner.jsx"));
 const RecentReportWorkspace = lazy(() => import("./RecentReportWorkspace.jsx"));
-const APP_BASE_URL = new URL(import.meta.env.BASE_URL, window.location.href);
 const IS_DEGENDNA_EMBEDDED = window.location.pathname.startsWith("/xiaojing");
-const DEGEN_DNA_URL = IS_DEGENDNA_EMBEDDED ? "/" : "https://degendna.fun";
-const DEGEN_PERSONA_URL = IS_DEGENDNA_EMBEDDED ? "/#psyche-test?mode=degen-persona" : "https://degendna.fun/#psyche-test?mode=degen-persona";
-const MENTAL_CENTER_URL = IS_DEGENDNA_EMBEDDED ? "/#psyche" : "https://degendna.fun/#psyche";
-
+const APP_BASE_URL = new URL(import.meta.env.BASE_URL, window.location.href);
 function appUrl(path) {
   return new URL(String(path).replace(/^\/+/, ""), APP_BASE_URL).toString();
 }
@@ -111,84 +105,15 @@ const INITIAL_MESSAGES = [
   }
 ];
 
-const PERSONA_SAMPLE = JSON.stringify({
-  type: "FOMO 短跑手",
-  code: "SNEAQF",
-  dimensions: {
-    机会敏感度: 72,
-    决策果断性: 58,
-    资金管理力: -18,
-    风险承受力: 64,
-    耐心与纪律: 31,
-    情绪稳定性: 76
-  }
-}, null, 2);
-const PERSONA_SAMPLE_EN = JSON.stringify({
-  type: "FOMO Sprinter",
-  code: "SNEAQF",
-  dimensions: {
-    "Opportunity Sensitivity": 72,
-    "Decision Style": 58,
-    "Capital Management": -18,
-    "Risk Tolerance": 64,
-    "Patience & Discipline": 31,
-    "Emotional Stability": 76
-  }
-}, null, 2);
-
-const DEGEN_PERSONA_RECORDS_KEY = "degendna:mental-records:v1";
-const PERSONA_DIMENSION_NAMES = [
-  "机会敏感度",
-  "决策果断性",
-  "资金管理力",
-  "风险承受力",
-  "耐心与纪律",
-  "情绪稳定性"
-];
-const PERSONA_DIMENSION_EN = {
-  "机会敏感度": "Opportunity Sensitivity", "决策果断性": "Decision Style", "资金管理力": "Capital Management",
-  "风险承受力": "Risk Tolerance", "耐心与纪律": "Patience & Discipline", "情绪稳定性": "Emotional Stability"
-};
-
-function normalizePersonaPayload(payload = {}) {
-  const sourceDimensions = payload.dimensions || {};
-  const dimensions = Object.fromEntries(PERSONA_DIMENSION_NAMES.map((name) => {
-    const matched = Array.isArray(sourceDimensions)
-      ? sourceDimensions.find((item) => item.name === name || item.key === name)
-      : null;
-    const value = matched?.score ?? matched?.strength ?? sourceDimensions[name] ?? sourceDimensions[PERSONA_DIMENSION_EN[name]] ?? 0;
-    return [name, Math.max(-100, Math.min(100, Number(value) || 0))];
-  }));
-  return {
-    type: payload.type?.name || payload.type || payload.name || "均衡复盘型",
-    code: payload.code || "未提供代码",
-    dimensions
-  };
-}
-
-function readLatestDegenPersona() {
-  try {
-    const records = JSON.parse(localStorage.getItem(DEGEN_PERSONA_RECORDS_KEY) || "[]");
-    const record = records.find((item) => item.mode === "Degen 交易人格自查");
-    if (!record) return null;
-    const legacyCode = record.summaries?.find((item) => item.title === "交易人格代码")?.display;
-    return normalizePersonaPayload(record.persona || {
-      type: record.headline,
-      code: legacyCode,
-      dimensions: {}
-    });
-  } catch {
-    return null;
-  }
-}
-
-function readRecords() {
-  try {
-    return JSON.parse(localStorage.getItem(RECORDS_KEY) || "[]");
-  } catch {
-    return [];
-  }
-}
+const conversations = historyList(RECORDS_KEY, 50, r =>
+  validDate(r.timestamp) && typeof r.mode === "string" && typeof r.user === "string" && typeof r.assistant === "string");
+const workflows = historyList(WORKFLOW_STORAGE_KEY, 50, r =>
+  validDate(r.createdAt) && Object.hasOwn(WORKFLOWS,r.workflowId) && Number.isFinite(r.score) &&
+  ["title","verdict","action","scoreLabel","reminder","strength","interference"].every(key=>typeof r[key]==="string") &&
+  Array.isArray(r.metrics) && r.metrics.every(m=>typeof m?.label==="string" && typeof m.value==="string"));
+const checks = historyList(DISCIPLINE_CHECKS_KEY, 100, r =>
+  validDate(r.completedAt) && typeof r.trigger === "string" && typeof r.outcome === "string" &&
+  Number.isFinite(r.urgeAfter) && Number.isFinite(r.urgeBefore));
 
 function timeLabel(timestamp) {
   return new Intl.DateTimeFormat("zh-CN", {
@@ -480,6 +405,7 @@ function ChatWorkspace({
   sending,
   status,
   onSend,
+  online,
   onQuickState,
   onSaveRecord,
   pauseRemaining,
@@ -501,7 +427,7 @@ function ChatWorkspace({
   return (
     <main className="conversation-panel">
       <div className="conversation-meta">
-        <span><LockKeyhole size={13} /> {xc(language, "对话默认只保存在当前设备", "Conversation stays on this device by default")}</span>
+        <span><LockKeyhole size={13} /> {online ? xc(language,"发送给所选模型，附本次在线对话最近 5 轮","Online model · up to 5 prior online turns") : xc(language,"本地模式，内容留在当前设备","Local mode · on this device")}</span>
         <b>{xc(language, "和小镜聊聊", "Talk to Xiaojing")}</b>
       </div>
 
@@ -523,7 +449,7 @@ function ChatWorkspace({
               <span>{message.role === "assistant" ? xc(language, "小镜", "Xiaojing") : xc(language, "你", "You")} · {timeLabel(message.timestamp)}</span>
               <p>{message.id === "welcome" ? xc(language, "我在。先不分析行情，也不判断你。我们只整理此刻正在影响决定的东西。", "I am here. I will not analyze the market or judge you. We will only organize what is affecting the decision right now.") : message.content}</p>
               {message.role === "assistant" && message.id !== "welcome" && !message.sensitive ? (
-                <button type="button" className="save-inline" onClick={onSaveRecord}><Save size={14} /> {xc(language, "保存这段复盘", "Save This Review")}</button>
+                <button type="button" className="save-inline" onClick={() => onSaveRecord(message.id)}><Save size={14} /> {xc(language, "保存这段复盘", "Save This Review")}</button>
               ) : null}
             </article>
           ))}
@@ -555,7 +481,7 @@ function ChatWorkspace({
           aria-label={xc(language, "对话输入", "Conversation input")}
           onChange={(event) => setInput(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey) {
+            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault();
               onSend();
             }
@@ -564,145 +490,6 @@ function ChatWorkspace({
         <IconButton label={xc(language, "发送", "Send")} className="send-button" type="submit" disabled={sending || !input.trim()}><Send size={21} /></IconButton>
       </form>
       <p className="local-note"><LockKeyhole size={13} /> {xc(language, "本次对话默认只保存在当前设备，不与钱包地址绑定。", "This conversation stays on this device by default and is not tied to a wallet address.")}</p>
-    </main>
-  );
-}
-
-function PersonaWorkspace({ onDiscuss, language }) {
-  const sample = language === "en" ? PERSONA_SAMPLE_EN : PERSONA_SAMPLE;
-  const [form, setForm] = useState(() => normalizePersonaPayload(JSON.parse(sample)));
-  const [value, setValue] = useState(sample);
-  const [result, setResult] = useState(null);
-  const [error, setError] = useState("");
-  const [copied, setCopied] = useState(false);
-  const [sourceStatus, setSourceStatus] = useState(xc(language, "正在查找最近一次交易人格结果…", "Looking for the latest trading persona result..."));
-
-  useEffect(() => {
-    loadLatestPersona(true);
-  }, [language]);
-
-  function updateForm(next) {
-    setForm(next);
-    setCopied(false);
-  }
-
-  function loadLatestPersona(silent = false) {
-    const latest = readLatestDegenPersona();
-    if (!latest) {
-      setSourceStatus(xc(language, "当前设备还没有可读取的交易人格结果", "No readable trading persona result exists on this device yet"));
-      if (!silent) setError(xc(language, "先完成一次 DegenDNA 交易人格自查，回来后即可一键读取。", "Complete the DegenDNA Trading Persona Check first, then return to load it in one click."));
-      return;
-    }
-    updateForm(latest);
-    setValue(JSON.stringify(latest, null, 2));
-    setResult(personaInterpretation(latest, language));
-    setSourceStatus(xc(language, "已读取当前设备最近一次交易人格结果", "Loaded the latest trading persona result from this device"));
-    setError("");
-  }
-
-  function analyzeForm() {
-    setResult(personaInterpretation(form, language));
-    setValue(JSON.stringify(form, null, 2));
-    setError("");
-  }
-
-  function analyzeJson() {
-    try {
-      const payload = normalizePersonaPayload(JSON.parse(value));
-      updateForm(payload);
-      setResult(personaInterpretation(payload, language));
-      setSourceStatus(xc(language, "已从高级 JSON 导入更新结果", "Updated the result from advanced JSON import"));
-      setError("");
-    } catch {
-      setError(xc(language, "JSON 格式无法读取，请检查括号、引号和数字格式。", "The JSON could not be read. Check brackets, quotation marks, and number formats."));
-    }
-  }
-
-  return (
-    <main className="tool-workspace persona-workspace">
-      <header>
-        <span>DEGENDNA PERSONA BRIDGE</span>
-        <h1>{xc(language, "人格解读", "Persona Reading")}</h1>
-        <p>{xc(language, "把交易人格当作复盘坐标，不把它当成命运判决。", "Use the trading persona as a review coordinate, not a verdict on your future.")}</p>
-      </header>
-      <div className="persona-layout">
-        <section className="import-panel">
-          <div className="persona-source-card">
-            <span><Activity size={17} /> {sourceStatus}</span>
-            <div>
-              <button type="button" onClick={() => loadLatestPersona(false)}><RotateCcw size={15} /> {xc(language, "读取最近结果", "Load Latest Result")}</button>
-              <a href={DEGEN_PERSONA_URL}>{xc(language, "重新测 48 题", "Retake 48 Questions")} <ExternalLink size={14} /></a>
-            </div>
-          </div>
-
-          <div className="persona-basic-fields">
-            <label>{xc(language, "人格名称", "Persona Name")}
-              <input value={form.type} onChange={(event) => updateForm({ ...form, type: event.target.value })} />
-            </label>
-            <label>{xc(language, "人格代码", "Persona Code")}
-              <input value={form.code} onChange={(event) => updateForm({ ...form, code: event.target.value })} />
-            </label>
-          </div>
-
-          <div className="persona-dimension-editor">
-            {PERSONA_DIMENSION_NAMES.map((name) => (
-              <label key={name}>
-                <span>{language === "en" ? PERSONA_DIMENSION_EN[name] || name : name}<output>{form.dimensions[name]}</output></span>
-                <input
-                  type="range"
-                  min="-100"
-                  max="100"
-                  step="1"
-                  value={form.dimensions[name]}
-                  onChange={(event) => updateForm({
-                    ...form,
-                    dimensions: { ...form.dimensions, [name]: Number(event.target.value) }
-                  })}
-                />
-              </label>
-            ))}
-          </div>
-
-          {error ? <p className="form-error">{error}</p> : null}
-          <button type="button" className="primary-outline persona-analyze" onClick={analyzeForm}>{xc(language, "更新人格解读", "Update Persona Reading")}</button>
-
-          <details className="persona-advanced-import">
-            <summary><SlidersHorizontal size={14} /> {xc(language, "高级 JSON 导入", "Advanced JSON Import")}</summary>
-            <label htmlFor="persona-json">{xc(language, "人格结果 JSON", "Persona Result JSON")}</label>
-            <textarea id="persona-json" value={value} onChange={(event) => setValue(event.target.value)} />
-            <button type="button" onClick={analyzeJson}>{xc(language, "导入 JSON", "Import JSON")}</button>
-          </details>
-        </section>
-        <section className="persona-result" aria-live="polite">
-          {result ? (
-            <>
-              <span>{xc(language, "当前观察", "Current Observation")}</span>
-              <h2>{result.title}</h2>
-              <code>{result.code}</code>
-              <p>{result.summary}</p>
-              <div className="persona-guidance">
-                <p><b>{xc(language, "高负荷触发", "High-Load Trigger")}</b>{result.trigger}</p>
-                <p><b>{xc(language, "计划易偏离处", "Likely Plan Drift")}</b>{result.lossState}</p>
-                <p><b>{xc(language, "适合的冷静流程", "Cooling Process")}</b>{result.cooling}</p>
-                <p><b>{xc(language, "交易前提醒", "Pre-Trade Reminder")}</b>{result.preTrade}</p>
-                <p><b>{xc(language, "交易后复盘", "Post-Trade Review")}</b>{result.postTrade}</p>
-              </div>
-              <button type="button" onClick={() => onDiscuss(xc(language, `我想复盘“${result.title}”这个结果。${result.summary}`, `I want to review the ${result.title} result. ${result.summary}`))}>{xc(language, "和小镜继续聊", "Continue with Xiaojing")} <ChevronRight size={16} /></button>
-              <button type="button" onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(result.shareText);
-                  setCopied(true);
-                } catch {
-                  setCopied(false);
-                }
-              }}><Save size={15} /> {copied ? xc(language, "分享文案已复制", "Share Text Copied") : xc(language, "复制人格分享文案", "Copy Persona Share Text")}</button>
-            </>
-          ) : (
-            <div className="empty-state"><BrainCircuit size={36} /><p>{xc(language, "读取最近结果或调整六维分数后，这里会生成不贴标签、不做诊断的行为解释。", "Load the latest result or adjust the six dimensions to generate a behavioral reading without labels or diagnosis.")}</p></div>
-          )}
-        </section>
-      </div>
-      <p className="persona-boundary"><ShieldCheck size={15} /> {xc(language, "交易人格结果用于娱乐、自我观察与复盘，不构成心理诊断或投资建议。", "Trading persona results are for entertainment, self-observation, and review. They are neither psychological diagnosis nor investment advice.")}</p>
     </main>
   );
 }
@@ -745,7 +532,7 @@ function RecordsWorkspace({ records, workflowResults, disciplineChecks, language
             <p><b>{xc(language, "小镜整理", "Xiaojing Summary")}</b>{record.assistant}</p>
             <button type="button" onClick={() => onResume(record)}>{xc(language, "继续复盘", "Continue Review")} <ChevronRight size={15} /></button>
           </article>
-        )) : !workflowResults.length ? (
+        )) : !total ? (
           <div className="empty-state"><LockKeyhole size={38} /><p>{xc(language, "还没有保存记录。你可以在任意一段小镜回复下点击“保存这段复盘”。", "No saved records yet. Use Save This Review under any Xiaojing reply.")}</p></div>
         ) : null}
       </section>
@@ -817,6 +604,7 @@ function PrivacyDialog({ open, onClose, dataSummary, onClearData, language }) {
         <header><h2 id="privacy-title">{xc(language, "隐私与数据控制", "Privacy and Data Controls")}</h2><IconButton label={xc(language, "关闭", "Close")} onClick={closeDialog}><X size={20} /></IconButton></header>
         <ul>
           <li>{xc(language, "对话默认只存在当前会话；只有主动保存的复盘会写入本机浏览器。", "Conversation exists only in the current session by default; only reviews you explicitly save are written to this browser.")}</li>
+          <li>{xc(language,"在线模式发送本次提问和同一设置下最近至多 5 轮在线对话。安全支持、本地模式和恢复的旧对话均不自动发送。","Online mode sends your question and up to five prior online turns under the same settings. Safety, local and restored messages are excluded.")}</li>
           <li>{xc(language, "API Key 默认保存在会话存储；只有开启“记住在此设备”才写入本机。", "The API key uses session storage by default and is written locally only when Remember on this device is enabled.")}</li>
           <li>{xc(language, "启用模型后，密钥会随请求经过本站无状态转发并发送给所选模型，但不会写入数据库或日志。", "When a model is enabled, the key is forwarded statelessly with the request and is not written to a database or log.")}</li>
           <li>{xc(language, "心理自测和危机信息不生成分享卡、不进入排行榜、不绑定钱包。", "Mental-health checks and crisis information never create share cards, enter leaderboards, or link to a wallet.")}</li>
@@ -867,11 +655,13 @@ export default function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [providerSettings, setProviderSettings] = useState(readProviderSettings);
   const [observation, setObservation] = useState({ urge: 4, body: "待观察", action: "说清此刻" });
-  const [records, setRecords] = useState(readRecords);
-  const [workflowResults, setWorkflowResults] = useState(readWorkflowResults);
+  const [records, setRecords] = useState(conversations.load);
+  const [workflowResults, setWorkflowResults] = useState(workflows.load);
   const [disciplineRules, setDisciplineRules] = useState(readDisciplineRules);
-  const [disciplineChecks, setDisciplineChecks] = useState(readDisciplineChecks);
-  const latestPersona = null;
+  const [disciplineChecks, setDisciplineChecks] = useState(checks.load);
+  const request = useRef(null);
+  const scope = useMemo(() => Symbol(), [providerSettings]);
+  useEffect(() => () => request.current?.abort(), []);
   const [pauseRemaining, setPauseRemaining] = useState(0);
 
   useEffect(() => {
@@ -901,17 +691,17 @@ export default function App() {
 
   const isToolMode = ["home", "workflow", "discipline", "persona", "records", "safety"].includes(activeMode);
   const statusCard = useMemo(() => {
-    const raw = deriveStatusCard(workflowResults, latestPersona?.type || "尚未接入");
+    const raw = deriveStatusCard(workflowResults);
     if (language !== "en") return raw;
     const latest = workflowResults[0] ? localizeWorkflowResult("en", workflowResults[0]) : null;
     return {
-      emotion: !latest ? "Not Calibrated" : latest.score >= 70 ? "High Load" : latest.score >= 45 ? "Worth Observing" : "Relatively Stable",
-      persona: latestPersona ? personaInterpretation(latestPersona, "en").title : "Not Connected",
-      trigger: latest?.metrics?.[0]?.value || latest?.title || "No behavior record today",
+      emotion: !latest ? "Not Calibrated" : latest.workflowId==="review" ? "Plan adherence" : latest.score >= 70 ? "High Load" : latest.score >= 45 ? "Worth Observing" : "Relatively Stable",
+      persona: "Not Connected",
+      trigger: latest?.title || "No saved results",
       action: latest?.action || "Choose a trading situation that is happening now",
       updatedAt: latest ? new Intl.DateTimeFormat("en-US", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(latest.createdAt)) : "Not Calibrated"
     };
-  }, [workflowResults, latestPersona, language]);
+  }, [workflowResults, language]);
   const disciplineStats = useMemo(
     () => deriveDisciplineStats(disciplineChecks, disciplineRules),
     [disciplineChecks, disciplineRules]
@@ -921,9 +711,9 @@ export default function App() {
     providerSettings.apiKey && providerSettings.baseUrl && providerSettings.model
   ), [providerSettings]);
 
-  async function sendMessage(explicitText, explicitMode = activeMode) {
-    const text = String(explicitText ?? input).trim();
-    if (!text || sending) return;
+  async function sendMessage() {
+    const text = input.trim();
+    if (!text || sending || request.current) return;
     setInput("");
     setStatus("");
 
@@ -933,6 +723,7 @@ export default function App() {
       role: "user",
       content: text,
       timestamp: Date.now(),
+      scope: providerReady && !isCrisis ? scope : null,
       sensitive: isCrisis
     };
     const nextMessages = [...messages, userMessage];
@@ -953,32 +744,38 @@ export default function App() {
       return;
     }
 
+    const controller = new AbortController();
+    request.current = controller;
     setSending(true);
-    const local = localCompanionReply(text, explicitMode, toneMode, language);
+    const local = localCompanionReply(text, activeMode, toneMode, language);
     try {
       let reply = local.text;
       if (providerReady) {
         const response = await fetch(appUrl("api/chat"), {
           method: "POST",
+          signal: controller.signal,
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
             provider: providerSettings,
-            systemPrompt: buildSystemPrompt(explicitMode, toneMode, language),
-            messages: nextMessages.slice(-12).map(({ role, content }) => ({ role, content }))
+            systemPrompt: buildSystemPrompt(activeMode, toneMode, language),
+            messages: modelMessages(messages, scope, text)
           })
         });
         const payload = await response.json();
         if (!response.ok) throw new Error(payload.error || xc(language, "模型请求失败", "Model request failed"));
+        if (controller.signal.aborted) return;
         reply = payload.text;
       }
       setMessages((current) => [...current, {
         id: crypto.randomUUID(),
         role: "assistant",
         content: reply,
+        scope: providerReady ? scope : null,
         timestamp: Date.now()
       }]);
       setObservation(local.observation);
     } catch (error) {
+      if (controller.signal.aborted) return;
       setMessages((current) => [...current, {
         id: crypto.randomUUID(),
         role: "assistant",
@@ -988,11 +785,12 @@ export default function App() {
       setObservation(local.observation);
       setStatus(language === "en" ? `The current model is unavailable, so the local companion flow continued.${error.message ? ` Reason: ${error.message}` : ""}` : `当前模型暂时不可用，已用本地陪伴流程继续。${error.message ? ` 原因：${error.message}` : ""}`);
     } finally {
-      setSending(false);
+      if (request.current === controller) { request.current = null; setSending(false); }
     }
   }
 
   function switchMode(mode) {
+    setStatus("");
     setActiveMode(mode);
     setWorkflowId(null);
     setVisibleResult(null);
@@ -1029,7 +827,7 @@ export default function App() {
     }
     if (scenario.action === "companion") {
       switchMode("companion");
-      window.setTimeout(() => sendMessage(scenarioSeed(scenario.id), "companion"), 0);
+      setInput(scenarioSeed(scenario.id));
       return;
     }
     startWorkflow(scenario.workflow);
@@ -1059,97 +857,104 @@ export default function App() {
   }
 
   function completeWorkflow(result) {
-    const next = [result, ...workflowResults].slice(0, 50);
-    setWorkflowResults(next);
-    setObservation({
-      urge: Math.max(1, Math.min(10, Math.round(result.score / 10))),
-      body: result.score >= 70 ? xc(language, "负荷偏高", "High Load") : xc(language, "已完成校准", "Calibrated"),
-      action: result.action
-    });
+    const next = [result, ...workflowResults];
     try {
-      saveWorkflowResults(next);
-    } catch {
-      setStatus(xc(language, "当前浏览器不允许保存本地结果，但本次结果仍可查看。", "This browser cannot save the result locally, but you can still view it in this session."));
-    }
+      setWorkflowResults(workflows.replace(workflowResults,next));
+    } catch { return false; }
+    return true;
   }
 
   function updateDisciplineRules(nextRules) {
-    setDisciplineRules(nextRules);
     try {
-      saveDisciplineRules(nextRules);
+      saveDisciplineRules(nextRules,disciplineRules);
+      setDisciplineRules(nextRules);
+      setStatus("");
+      return true;
     } catch {
-      setStatus(xc(language, "当前浏览器不允许保存纪律协议。", "This browser does not allow discipline protocols to be saved."));
+      setStatus(xc(language,"无法保存协议，请检查本机权限或其他页面的更改。","Could not save. Check browser storage and other tabs."));
+      return false;
     }
   }
 
   function completeDiscipline(evaluation, outcome) {
     const completed = completeDisciplineCheck(evaluation, outcome);
     const next = [completed, ...disciplineChecks].slice(0, 100);
-    setDisciplineChecks(next);
+    try {
+      setDisciplineChecks(checks.replace(disciplineChecks,next));
+      setStatus("");
+    } catch {
+      setStatus(xc(language,"未能保存，请检查浏览器权限或其他标签页的更改。","Could not save. Check storage and other tabs."));
+      return false;
+    }
     setObservation({
       urge: completed.urgeAfter,
       body: completed.followed ? xc(language, "已执行协议", "Protocol Followed") : xc(language, "本次有偏离", "Protocol Drifted"),
       action: completed.outcome
     });
-    try {
-      saveDisciplineChecks(next);
-    } catch {
-      setStatus(xc(language, "当前浏览器不允许保存行为证据，但本次结果仍可查看。", "This browser cannot save behavioral evidence, but this result remains visible for the session."));
-    }
+    return true;
   }
 
   function deleteDisciplineCheck(id) {
     const next = disciplineChecks.filter((check) => check.id !== id);
-    setDisciplineChecks(next);
     try {
-      saveDisciplineChecks(next);
+      setDisciplineChecks(checks.replace(disciplineChecks,next));
+      setStatus("");
     } catch {
-      setStatus(xc(language, "当前浏览器不允许删除这条行为证据。", "This browser does not allow this behavior record to be deleted."));
+      setStatus(xc(language,"未能删除，请核对本机记录。","Could not delete. Check your local records."));
     }
   }
 
-  function saveCurrentRecord() {
-    const user = [...messages].reverse().find((message) => message.role === "user");
-    const assistant = [...messages].reverse().find((message) => message.role === "assistant" && message.id !== "welcome");
-    if (!user || !assistant) {
-      setStatus(xc(language, "先完成一轮对话，再保存复盘。", "Complete one conversation turn before saving a review."));
-      return;
-    }
-    if (user.sensitive || assistant.sensitive) {
-      setStatus(xc(language, "安全支持内容不会保存到复盘记录。", "Safety-support content is not saved to review records."));
+  function saveCurrentRecord(assistantId) {
+    const pair = reviewPair(messages,assistantId);
+    if (!pair) {
+      setStatus(xc(language,"无法保存这一轮。","This turn cannot be saved."));
       return;
     }
     const next = [{
       id: crypto.randomUUID(),
       timestamp: Date.now(),
       mode: localizedModes.find((mode) => mode.id === activeMode)?.label || xc(language, "情绪复盘", "Emotion Review"),
-      user: user.content,
-      assistant: assistant.content
+      ...pair
     }, ...records].slice(0, 50);
-    setRecords(next);
     try {
-      localStorage.setItem(RECORDS_KEY, JSON.stringify(next));
+      setRecords(conversations.replace(records,next));
       setStatus(xc(language, "这段复盘已保存到当前设备。", "This review was saved on this device."));
     } catch {
       setRecords(records);
-      setStatus(xc(language, "当前浏览器不允许写入本地记录。", "This browser does not allow local records to be written."));
+      setStatus(xc(language, "未能保存，请检查浏览器权限或其他标签页的更改。", "Could not save. Check storage and other tabs."));
     }
   }
 
   function clearRecords() {
-    setRecords([]);
-    setWorkflowResults([]);
-    setDisciplineChecks([]);
     try {
       localStorage.removeItem(RECORDS_KEY);
-      saveWorkflowResults([]);
-      saveDisciplineChecks([]);
+      localStorage.removeItem(WORKFLOW_STORAGE_KEY);
+      localStorage.removeItem(DISCIPLINE_CHECKS_KEY);
+      localStorage.removeItem(ACTIVE_COOLDOWN_KEY);
+      setRecords([]);
+      setWorkflowResults([]);
+      setDisciplineChecks([]);
+      setVisibleResult(null);
+      setStatus("");
+      if (activeMode==="workflow" || activeMode==="discipline") switchMode("home");
     } catch {
-      setStatus("当前浏览器不允许清除本地记录。");
+      setRecords(conversations.load());
+      setWorkflowResults(workflows.load());
+      setDisciplineChecks(checks.load());
+      window.alert(xc(language,"未能完整清除，请检查浏览器权限。","Some records could not be cleared. Check browser permissions."));
     }
   }
 
+  function stopRequest() {
+    request.current?.abort();
+    request.current = null;
+    setSending(false);
+  }
+
   function resumeRecord(record) {
+    stopRequest();
+    setInput("");
+    setStatus(xc(language,"这段历史仅供本机回看，不会随新消息发送。","Restored messages stay local and are not sent with new messages."));
     setMessages([
       ...INITIAL_MESSAGES,
       { id: crypto.randomUUID(), role: "user", content: record.user, timestamp: Date.now() },
@@ -1159,6 +964,7 @@ export default function App() {
   }
 
   function resetSession() {
+    stopRequest();
     setMessages(INITIAL_MESSAGES.map((message) => ({ ...message, timestamp: Date.now() })));
     setInput("");
     setStatus("");
@@ -1169,16 +975,10 @@ export default function App() {
     setActiveMode("home");
   }
 
-  function discussPersona(text) {
-    setActiveMode("companion");
-    window.setTimeout(() => sendMessage(text, "companion"), 0);
-  }
-
-  function discussResult(result) {
-    setActiveMode("companion");
-    setWorkflowId(null);
-    setVisibleResult(null);
-    window.setTimeout(() => sendMessage(`我刚完成“${result.title}”。结果是：${result.verdict} 建议动作：${result.action} 请帮我继续整理，但不要给投资建议。`, "companion"), 0);
+  function discussResult() {
+    switchMode("companion");
+    setInput(xc(language, "我想复盘刚才的决策过程。请先问我当时发生了什么，再一起找一个可以改的动作。", "Help me reflect on a decision. Ask what happened first, then help me choose one small change."));
+    setStatus(xc(language,"结果仍留在本页。请先编辑提问，确认后再发送。","Your result stays local. Review the draft before sending."));
   }
 
   return (
@@ -1244,11 +1044,11 @@ export default function App() {
         </nav>
 
         <section className={`main-stage ${isToolMode ? "tool-mode" : ""}`}>
+          {status && activeMode==="discipline" ? <p className="chat-status" role="alert">{status}</p> : null}
           {activeMode === "home" ? (
             <ClinicHome
               statusCard={statusCard}
               latestResult={workflowResults[0]}
-              language={language}
               disciplineStats={disciplineStats}
               toneMode={toneMode}
               language={language}
@@ -1258,29 +1058,31 @@ export default function App() {
             />
           ) : null}
           {activeMode === "workflow" && workflowId ? (
-            <WorkflowRunner
-              key={`${workflowId}-${visibleResult?.id || "new"}`}
-              workflowId={workflowId}
-              existingResult={visibleResult}
-              toneMode={toneMode}
-              language={language}
-              onComplete={completeWorkflow}
-              onBack={() => switchMode("home")}
-              onDiscuss={discussResult}
-            />
+            <Suspense fallback={<p role="status">{xc(language,"正在加载工具…","Loading…")}</p>}>
+              <WorkflowRunner
+                key={`${workflowId}-${visibleResult?.id || "new"}`}
+                workflowId={workflowId}
+                existingResult={visibleResult}
+                toneMode={toneMode}
+                language={language}
+                onComplete={completeWorkflow}
+                onBack={() => switchMode("home")}
+                onDiscuss={discussResult}
+              />
+            </Suspense>
           ) : null}
           {activeMode === "discipline" ? (
-            <DisciplineWorkspace
-              rules={disciplineRules}
-              checks={disciplineChecks}
-              workflowResults={workflowResults}
-              latestResult={workflowResults[0]}
-              language={language}
-              onRulesChange={updateDisciplineRules}
-              onCheckComplete={completeDiscipline}
-              onDeleteCheck={deleteDisciplineCheck}
-              onBack={() => switchMode("home")}
-            />
+            <Suspense fallback={<p role="status">{xc(language,"正在加载工具…","Loading…")}</p>}>
+              <DisciplineWorkspace
+                rules={disciplineRules}
+                checks={disciplineChecks}
+                language={language}
+                onRulesChange={updateDisciplineRules}
+                onCheckComplete={completeDiscipline}
+                onDeleteCheck={deleteDisciplineCheck}
+                onBack={() => switchMode("home")}
+              />
+            </Suspense>
           ) : null}
           {activeMode === "persona" ? (
             <Suspense fallback={<p role="status">正在加载自查解读工具…</p>}>
@@ -1293,7 +1095,7 @@ export default function App() {
               workflowResults={workflowResults}
               disciplineChecks={disciplineChecks}
               language={language}
-              onClear={clearRecords}
+              onClear={() => { if (window.confirm(xc(language,"清除小镜保存的全部对话、校准和行为记录？无法撤销。","Delete all saved conversations, results and behavior records? This cannot be undone."))) clearRecords(); }}
               onResume={resumeRecord}
               onViewResult={(result) => handleTool({ id: "latest", result })}
               onOpenDiscipline={() => switchMode("discipline")}
@@ -1309,7 +1111,8 @@ export default function App() {
               sending={sending}
               status={status}
               onSend={sendMessage}
-              onQuickState={(id) => sendMessage(scenarioSeed(id))}
+              online={providerReady}
+              onQuickState={(id) => setInput(scenarioSeed(id))}
               onSaveRecord={saveCurrentRecord}
               pauseRemaining={pauseRemaining}
               onTogglePause={() => setPauseRemaining((current) => current > 0 ? 0 : 15 * 60)}
